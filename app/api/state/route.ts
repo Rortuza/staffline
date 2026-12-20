@@ -1,5 +1,4 @@
-import { env } from "cloudflare:workers";
-import { getChatGPTUser } from "../../chatgpt-auth";
+import {load} from "../../access";
 import { seed,uid,colors,emptyPerson,weekOf,inWeek,addDays,conflicts,today, type State,type Person,type Shift,type RequestItem,type Slot,type Snapshot,type Role } from "../../model";
 export const dynamic="force-dynamic";
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
@@ -11,15 +10,6 @@ const validSlot=(s:any):s is Slot=>s&&timeOk(s.start)&&timeOk(s.end)&&s.start<s.
 const clean=(v:unknown,max=300)=>typeof v==="string"?v.trim().slice(0,max):"";
 const validRole=(v:any):v is Role=>["CD","ACD","Instructor"].includes(v);
 const ping=(s:State,person:string,text:string)=>{s.notifications.unshift({id:uid(),person,text,at:new Date().toISOString()});s.notifications=s.notifications.slice(0,250);};
-async function load(){
- const user=await getChatGPTUser();if(!user)return {error:json({error:"Sign in to access Staffline."},401)};
- const db=env.DB;if(!db)return {error:json({error:"Database is unavailable."},503)};
- let row=await db.prepare("SELECT revision,data FROM workspace WHERE id=1").first<{revision:number;data:string}>();
- if(!row){const initial=seed(user.fullName||"Center Director",user.email.toLowerCase());await db.prepare("INSERT OR IGNORE INTO workspace(id,revision,data) VALUES(1,0,?)").bind(JSON.stringify(initial)).run();row=await db.prepare("SELECT revision,data FROM workspace WHERE id=1").first<{revision:number;data:string}>();}
- const data=JSON.parse(row!.data) as State;const owner=data.staff.find(p=>p.active&&p.email.toLowerCase()===user.email.toLowerCase());
- if(!owner)return {error:json({error:"Your account has not been added to this center. Ask your CD or ACD to add your sign-in email."},403)};
- return {db,row:row!,data,owner};
-}
 function actorFor(s:State,owner:Person,as:unknown){if(as&&as!==owner.id){const p=s.staff.find(x=>x.id===as);check(admin(owner)&&s.demo&&p?.sample&&p.active,"Preview is only available for sample staff.");return p!;}return owner;}
 function snapshot(data:State,owner:Person,actor:Person,revision:number):Snapshot{
  const view=structuredClone(data);
@@ -27,10 +17,10 @@ function snapshot(data:State,owner:Person,actor:Person,revision:number):Snapshot
  view.notifications=view.notifications.filter(n=>n.person==="all"||n.person===actor.id||admin(actor)&&n.person==="management");
  return{data:view,actor,owner,revision,preview:actor.id!==owner.id};
 }
-export async function GET(req:Request){const l=await load();if(l.error)return l.error;try{const actor=actorFor(l.data!,l.owner!,new URL(req.url).searchParams.get("as"));return json(snapshot(l.data!,l.owner!,actor,l.row!.revision));}catch(e){return json({error:(e as Error).message},400);}}
+export async function GET(req:Request){const l=await load(req);if("error" in l)return l.error;try{const actor=actorFor(l.data!,l.owner!,new URL(req.url).searchParams.get("as"));return json(snapshot(l.data!,l.owner!,actor,l.row!.revision));}catch(e){return json({error:(e as Error).message},400);}}
 export async function POST(req:Request){
- if(req.headers.get("origin")&&req.headers.get("origin")!==new URL(req.url).origin)return json({error:"Invalid origin."},403);
- const l=await load();if(l.error)return l.error;const {data:s,owner,db,row}=l as Required<Omit<typeof l,"error">>;
+ if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"Expected JSON."},415);
+ const l=await load(req);if("error" in l)return l.error;const {data:s,owner,db,row}=l;
  try{
  const body=await req.json() as any,a=body.action,p=body.payload||{},who=actorFor(s,owner,body.as);const isAdmin=admin(who);
  check(body.revision===row.revision,"The schedule changed. Refresh and try again.");
@@ -60,7 +50,9 @@ export async function POST(req:Request){
  else if(a==="settings"){manager();check(clean(p.center),"Center name is required.");s.center=clean(p.center,100);}
  else if(a==="clearDemo"){check(isAdmin&&who.id===owner.id&&s.demo,"Only management can clear sample data.");const ids=new Set(s.staff.filter(x=>x.sample).map(x=>x.id));s.staff=s.staff.filter(x=>!x.sample);s.drafts=[];s.published=[];s.offers=[];s.requests=[];s.notifications=[];s.publishedWeeks=[];s.demo=false;}
  else throw new Error("Unknown action.");
- const res=await db.prepare("UPDATE workspace SET revision=revision+1,data=? WHERE id=1 AND revision=?").bind(JSON.stringify(s),row.revision).run();if(res.meta.changes!==1)return json({error:"Someone else updated the schedule. Refresh and try again."},409);
+ const res=await db.from("staffline_workspace").update({data:s,revision:row.revision+1}).eq("id",1).eq("revision",row.revision).select("revision");
+ if(res.error)return json({error:"Unable to save the schedule."},503);
+ if(res.data.length!==1)return json({error:"Someone else updated the schedule. Refresh and try again."},409);
  const actual=s.staff.find(x=>x.id===who.id)||s.staff.find(x=>x.id===owner.id)!;return json(snapshot(s,s.staff.find(x=>x.id===owner.id)!,actual,row.revision+1));
  }catch(e){return json({error:(e as Error).message},400);}
 }

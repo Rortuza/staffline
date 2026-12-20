@@ -107,3 +107,5 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .toast{border:1px solid #686870}
 .theme-switch:hover{color:var(--accent)}
 @media(max-width:400px){.breadcrumb>span,.breadcrumb>svg{display:none}}
+.login{display:grid;gap:14px;max-width:100%;width:365px;background:var(--surface);border:1px solid var(--line);padding:24px;border-radius:14px;text-align:left}
+.login p{line-height:1.5;font-size:14px}

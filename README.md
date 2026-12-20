@@ -1,31 +1,28 @@
 # Staffline
 
-A single-center staff scheduler with a weekly roster, draft publishing, recurring shifts, coverage offers, shift swaps, availability, time off and manager approvals. Light and dark themes follow device preferences until changed.
+Staff scheduling for a single tutoring center. Directors manage weekly drafts, shift coverage, swaps and time off. Instructors see published schedules and can update availability. Includes light and dark themes.
 
-## Run locally
+## Deploy on Vercel
 
-Install Node.js 22.13 or later and npm. From the repository root, run the following commands on first setup.
+1. Create a dedicated Supabase project. Run [the migration](supabase/migrations/001_staffline.sql) in its SQL editor. Keep email confirmation enabled. The table is accessible through the server only.
+2. Import this repository into Vercel with the Next.js preset. Configure the following environment variables in the project's production settings before deploying. Use separate test credentials for previews.
+   - NEXT_PUBLIC_SUPABASE_URL, the project API URL
+   - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, the project's publishable key
+   - SUPABASE_SECRET_KEY, server-only secret key, stored as sensitive
+   - STAFFLINE_DIRECTOR_EMAIL, the initial director's email, stored server-side
+3. Set the production URL in Supabase Authentication URL Configuration as the Site URL and an allowed redirect. Configure production SMTP before inviting staff.
+4. The designated director creates and verifies an account first, then signs in to initialize an empty center. Add instructors under Staff with their email addresses. Staff can create and confirm their accounts or request a sign-in link. An authenticated account without an active roster entry cannot read the schedule.
+5. Test with a second account before using real schedules. Publishing the code does not import any previous deployment's data.
 
-```sh
-npm ci
-npm run build
-node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_tidy_old_lace.sql
-npm run dev
-```
+## Development
 
-Open the loopback address printed by the development server. Choose Sign in for the local test identity. Use fictional data for testing. On subsequent runs use `npm run dev` and skip the initial migration.
+Use Node 22.13 or newer. Run `npm ci`, put test environment variables in .env.local, and run `npm run dev`. Allow the local development URL in your test project's Auth settings. Run `npm test` for simulated authorization checks and `npm run build` for a production build.
 
-## Architecture
+## Code
 
-- React and TypeScript UI in `app/page.tsx`
-- Scheduling and conflict checks in `app/model.ts`
-- Server-side role checks and updates in `app/api/state/route.ts`
-- Cloudflare D1 schema and migrations in `db/` and `drizzle/`
+- app/page.tsx and app/globals.css contain the scheduling interface.
+- app/session.tsx handles browser sign-in. app/access.ts verifies tokens and active membership on the server.
+- app/api/state/route.ts enforces permissions and uses optimistic revision checks for a single JSON workspace row.
+- app/model.ts provides date and conflict calculations.
 
-## Hosting and access
-
-This independent source export excludes the live project ID, database, credentials and deployment history. Pushing commits to GitHub does not update the hosted app. GitHub Pages cannot run the server or D1 database.
-
-Production currently depends on ChatGPT Sites for authenticated identity headers. Before hosting elsewhere, replace that integration with verified server-side authentication, explicitly provision the first director and connect a supported database. Never trust public request headers to identify staff. The existing first-use flow assumes an owner-only deployment. Keep real schedules, employee details and secrets out of this public repository.
-
-See FRAMEWORK.md for additional framework notes.
+Keep private keys, staff records and schedules out of this public repository.
