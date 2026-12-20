@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict")
-const {GET,POST}=require('../out/api/state/route.js')
+const {GET,POST}=require('../out/supabase/functions/staffline/handlers.js')
 Object.assign(process.env,{NEXT_PUBLIC_SUPABASE_URL:'https://test.invalid',SUPABASE_SECRET_KEY:'test-only',STAFFLINE_DIRECTOR_EMAIL:'director@example.org'})
 let row
 global.fetch=async (url,opts)=>{
@@ -8,6 +8,7 @@ global.fetch=async (url,opts)=>{
   const id=new Headers(opts.headers).get('authorization').split(' ')[1]
   return Response.json({id,email:id+'@example.org',email_confirmed_at:id==='unverified'?null:'2026-01-01'})
  }
+ if(path==="/rest/v1/staffline_director")return Response.json([{email:"director@example.org"}])
  assert.equal(path,'/rest/v1/staffline_workspace')
  if(opts.method==='POST'){row=JSON.parse(opts.body);row.revision=0;return new Response(null,{status:201})}
  if(opts.method==='PATCH'){row=JSON.parse(opts.body);return Response.json([{revision:row.revision}])}
