@@ -2,6 +2,7 @@ const assert = require("node:assert/strict")
 const {GET,POST}=require('../out/supabase/functions/staffline/handlers.js')
 Object.assign(process.env,{NEXT_PUBLIC_SUPABASE_URL:'https://test.invalid',SUPABASE_SECRET_KEY:'test-only',STAFFLINE_DIRECTOR_EMAIL:'director@example.org'})
 let row
+const rows=[]
 global.fetch=async (url,opts)=>{
  const path=new URL(url).pathname
  if(path==='/auth/v1/user'){
@@ -10,14 +11,27 @@ global.fetch=async (url,opts)=>{
  }
  if(path==="/rest/v1/staffline_director")return Response.json([{email:"director@example.org"}])
  assert.equal(path,'/rest/v1/staffline_workspace')
- if(opts.method==='POST'){row=JSON.parse(opts.body);row.revision=0;return new Response(null,{status:201})}
- if(opts.method==='PATCH'){row=JSON.parse(opts.body);return Response.json([{revision:row.revision}])}
- return Response.json(row?[row]:[])
+ const query=new URL(url).searchParams
+ const selected=rows.find(x=>'eq.'+x.id===query.get("id"))
+ if(opts.method==='POST'){
+   const body=JSON.parse(opts.body)
+   const created={...body,id:body.id||rows.length+1,revision:0}
+   rows.push(created)
+   row=rows[0]
+   return Response.json({id:created.id})
+ }
+ if(opts.method==='PATCH'){
+   Object.assign(selected,JSON.parse(opts.body))
+   return Response.json([{revision:selected.revision}])
+ }
+ if(query.has("id"))return Response.json(selected?[selected]:[])
+ const filter=JSON.parse(query.get("data").slice(3)).staff[0]
+ return Response.json(rows.filter(x=>x.data.staff.some(p=>p.email===filter.email&&p.active)).map(x=>({id:x.id,center:x.data.center})))
 }
-function call(id,body){
+function call(id,body,center=1){
  const headers={'Content-Type':'application/json'}
  if(id)headers.Authorization='Bearer '+id
- const req=new Request('https://staffline.invalid/api/state',{headers,method:body?'POST':'GET',body:JSON.stringify(body)})
+ const req=new Request('https://staffline.invalid/api/state?center='+center,{headers,method:body?'POST':'GET',body:JSON.stringify(body)})
  return body?POST(req):GET(req)
 }
 ;(async()=>{
@@ -36,5 +50,37 @@ function call(id,body){
  assert.equal((await call('tester',{...add,revision:1})).status,400)
  assert.equal((await call('tester',{...add,as:row.data.staff[0].id,revision:1})).status,400)
  assert.equal((await call('director',add)).status,400)
+ const create={action:'createCenter',payload:{center:'Sudbury-Wayland',directorEmail:'host@example.org'},revision:1}
+ assert.equal((await call('tester',create)).status,400)
+ const created=await (await call('director',create)).json()
+ assert.equal(created.centerId,1)
+ assert.equal(created.centers.length,1)
+ assert.equal((await call('director',undefined,2)).status,403)
+ assert.equal((await call('host',undefined,1)).status,403)
+ assert.equal((await call('tester',add,2)).status,403)
+ const grant={...add,payload:{name:"Guest",email:"director@example.org",role:"Coverage"}}
+ assert.equal((await call('host',grant,2)).status,200)
+ const host=rows[1].data.staff[0]
+ const shift={id:'shift',person:host.id,date:'2099-01-01',start:'13:00',end:'15:00',note:'private'}
+ rows[1].data.published=[shift,{...shift,id:"hidden"}]
+ rows[1].data.drafts=structuredClone(rows[1].data.published)
+ rows[1].data.offers=[{shift:'shift',by:host.id}]
+ const guest=await (await call('director',undefined,2)).json()
+ assert.equal(guest.actor.role,'Coverage')
+ assert.equal(guest.canCreate,false)
+ assert.equal(guest.data.staff.length,1)
+ assert.equal(guest.data.published.length,1)
+ assert.equal(guest.data.published[0].note,'')
+ assert.equal(guest.data.published[0].person,'')
+ assert.equal((await call('director',{action:'settings',payload:{center:'Test'},revision:1},2)).status,403)
+ assert.equal((await call('director',{action:'pickup',payload:{shift:'shift'},revision:1},2)).status,200)
+ assert.equal(rows[1].data.published[0].person,host.id)
+ const id=rows[1].data.requests[0].id
+ assert.equal((await call('director',{action:'decide',payload:{id,approve:true},revision:2},2)).status,403)
+ assert.equal((await call('host',{action:'decide',payload:{id,approve:true},revision:2},2)).status,200)
+ assert.equal(rows[1].data.published[0].person,guest.actor.id)
+ assert.equal(rows[0].data.center,'Acton-Concord')
+ assert.equal(rows[1].data.center,'Sudbury-Wayland')
+ console.log('Center creation, isolation and per-center roles passed')
  console.log('Access and revision checks passed')
 })()

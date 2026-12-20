@@ -1,10 +1,10 @@
 # Staffline
 
-Staff scheduling for a single tutoring center. Directors manage weekly drafts, shift coverage, swaps and time off. Instructors see published schedules and can update availability. Includes light and dark themes.
+Staff scheduling for multiple tutoring centers. Directors manage weekly drafts, shift coverage, swaps and time off. Instructors see published schedules and can update availability. Includes light and dark themes.
 
 ## Deploy on Vercel
 
-1. Create a dedicated Supabase project. Apply both files in supabase/migrations in order. Insert one row into staffline_director with id 1 and the lowercase director email in the SQL editor. Keep email confirmation enabled. The table is accessible through the server only.
+1. Create a dedicated Supabase project. Apply all SQL files in supabase/migrations in order. Insert one row into staffline_director with id 1 and the lowercase director email in the SQL editor. Keep email confirmation enabled. The table is accessible through the server only.
 2. Import this repository into Vercel with the Next.js preset. Configure the following environment variables in the project's production settings before deploying. Use separate test credentials for previews.
    - NEXT_PUBLIC_SUPABASE_URL, the project API URL
    - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, the project's publishable key
@@ -20,7 +20,7 @@ Use Node 22.13 or newer. Run `npm ci`, put test environment variables in .env.lo
 
 - app/page.tsx and app/globals.css contain the scheduling interface.
 - app/session.tsx handles browser sign-in. supabase/functions/staffline/access.ts verifies tokens and active membership on the server.
-- app/api/state/route.ts forwards requests to the Supabase function. Its handlers.ts enforces permissions and uses optimistic revision checks for a single JSON workspace row.
+- app/api/state/route.ts forwards requests to the Supabase function. Its handlers.ts enforces permissions and uses optimistic revision checks for one JSON workspace row per center.
 - app/model.ts provides date and conflict calculations.
 
 Keep private keys, staff records and schedules out of this public repository.
@@ -28,3 +28,7 @@ Keep private keys, staff records and schedules out of this public repository.
 ## Server deployment
 
 Deploy the Supabase function before using the Vercel frontend. Run `node supabase/bundle.mjs` to emit the JSON array of files for Supabase deploy_edge_function. Use the name staffline and entrypoint index.ts. The function checks the bearer token with Auth getUser before accessing the database. It uses built-in Supabase server environment variables. The Vercel app only needs the two public settings listed above. No service key belongs in Vercel or the browser. Redeploy the function after changing the handlers, access checks or shared model.
+
+## Multiple centers
+
+The founding director can open Settings and create a center. Each new center starts with only its designated director. The creator has no automatic access. Host managers can add a verified email under Staff with the Pickup only role. Visitors see only offered times and their own approved shifts. All pickups require host approval. Use the center picker to switch, then add staff to that center by verified email. Roles, shifts, time off, availability and requests stay local to each roster. Conflict checks cover only the selected center. Center names must be unique. Existing installations with migrations 001 and 002 should apply only 003 before deploying the updated function.

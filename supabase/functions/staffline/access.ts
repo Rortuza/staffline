@@ -12,20 +12,29 @@ export async function load(req:Request){
  if(error||!user?.email||!user.email_confirmed_at)return fail("Sign in with a verified email.",401)
  const email=user.email.toLowerCase()
  const table='staffline_workspace'
- const read=()=>db.from(table).select('revision,data').eq('id',1).maybeSingle()
- let result=await read()
- if(result.error)return fail("Could not read the schedule. Check the database setup.",503)
- if(!result.data){
-   const {data:director}=await db.from('staffline_director').select('email').eq('id',1).maybeSingle()
-   if(email!==director?.email)return fail("The director must set up this center first.",403)
-   const data:State={demo:false,center:"Acton-Concord",staff:[emptyPerson("Center Director",email,"CD","slate")],drafts:[],published:[],publishedWeeks:[],offers:[],requests:[],notifications:[]}
-   const insert=await db.from(table).insert({id:1,data})
+ const {data:director,error:directorError}=await db.from('staffline_director').select('email').eq('id',1).maybeSingle()
+ if(directorError)return fail("Could not verify center administrator.",503)
+ const founder=email===director?.email
+ const list=()=>db.from(table).select('id,center:data->>center').contains('data',{staff:[{active:true,email}]}).order('id')
+ let result=await list()
+ if(result.error)return fail("Could not load your centers.",503)
+ if(!result.data?.length&&founder){
+   const insert=await db.from(table).insert({id:1,data:newCenter('Acton-Concord','Center Director',email)})
    if(insert.error&&insert.error.code!=="23505")return fail("Workspace setup failed.",503)
-   result=await read()
+   result=await list()
  }
- if(!result.data)return fail("Workspace unavailable.",503)
- const row=result.data,data=row.data as State
+ const centers=(result.data||[]).map(x=>({id:Number(x.id),center:String(x.center)}))
+ if(!centers.length)return fail("Ask your director to add your verified email to Staff.",403)
+ const target=new URL(req.url).searchParams.get('center')
+ const centerId=target===null?(req.method==='POST'?1:centers[0].id):Number(target)
+ if(!centers.some(c=>c.id===centerId))return fail("You do not have access to this center.",403)
+ const {data:row,error:readError}=await db.from(table).select('revision,data').eq('id',centerId).maybeSingle()
+ if(readError||!row)return fail("Workspace unavailable.",503)
+ const data=row.data as State
  const owner=data.staff.find(p=>p.active&&p.email.toLowerCase()===email)
- if(!owner)return fail("Ask the director to add your verified email to Staff.",403)
- return {db,row,data,owner}
+ if(!owner)return fail("Access revoked.",403)
+ return {db,row,data,owner,scope:{centers,centerId,canCreate:founder&&owner.role==='CD'}}
+}
+export function newCenter(center:string,name:string,email:string):State{
+ return {demo:false,center,staff:[emptyPerson(name,email,'CD','slate')],drafts:[],published:[],publishedWeeks:[],offers:[],requests:[],notifications:[]}
 }
