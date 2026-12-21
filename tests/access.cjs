@@ -70,12 +70,12 @@ function call(id,body,center=1){
  assert.equal((await call('director',{action:'saveProfile',payload:{full_name:'bad'}})).status,400)
  assert.equal((await (await call('director',save)).json()).profile.phone,save.payload.phone)
  assert.equal(profiles.tester,undefined)
- const add={action:'savePerson',payload:{name:'Tester',role:'Instructor',email:'tester@example.org'},revision:0}
+ const add={action:'savePerson',payload:{name:'Tester',role:'Lead',email:'tester@example.org'},revision:0}
  assert.equal((await call('director',add)).status,200)
  const view=await (await call('tester')).json()
  assert.equal(view.profile,null)
  assert.ok(!JSON.stringify(view).includes(save.payload.phone))
- assert.equal(view.actor.role,'Instructor')
+ assert.equal(view.actor.role,'Lead')
  assert.equal(view.data.staff[0].email,'')
  assert.equal((await call('tester',{...add,revision:1})).status,400)
  assert.equal((await call('tester',{...add,as:row.data.staff[0].id,revision:1})).status,400)

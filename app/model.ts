@@ -1,4 +1,4 @@
-export type Role = "CD" | "ACD" | "Instructor" | "Coverage";
+export type Role = "CD" | "ACD" | "Instructor" | "Lead" | "Coverage";
 export type Slot = { start: string; end: string };
 export type Person = {id:string; name:string; email:string; role:Role; color:string; active:boolean; sample?:boolean; availability: Record<string,Slot|null>; overrides:Record<string,Slot|null>};
 export type Shift = {id:string; person:string; date:string; start:string; end:string; note:string};

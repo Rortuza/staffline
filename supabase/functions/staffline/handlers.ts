@@ -8,7 +8,7 @@ const dateOk=(v:unknown):v is string=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/
 const timeOk=(v:unknown):v is string=>typeof v==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const validSlot=(s:any):s is Slot=>s&&timeOk(s.start)&&timeOk(s.end)&&s.start<s.end;
 const clean=(v:unknown,max=300)=>typeof v==="string"?v.trim().slice(0,max):"";
-const validRole=(v:any):v is Role=>["CD","ACD","Instructor","Coverage"].includes(v);
+const validRole=(v:any):v is Role=>["CD","ACD","Instructor","Lead","Coverage"].includes(v);
 const ping=(s:State,person:string,text:string)=>{s.notifications.unshift({id:uid(),person,text,at:new Date().toISOString()});s.notifications=s.notifications.slice(0,250);};
 function actorFor(s:State,owner:Person,as:unknown){if(as&&as!==owner.id){const p=s.staff.find(x=>x.id===as);check(admin(owner)&&s.demo&&p?.sample&&p.active,"Preview is only available for sample staff.");return p!;}return owner;}
 function snapshot(data:State,owner:Person,actor:Person,revision:number):Snapshot{
