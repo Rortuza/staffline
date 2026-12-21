@@ -32,3 +32,11 @@ Deploy the Supabase function before using the Vercel frontend. Run `node supabas
 ## Multiple centers
 
 The founding director can open Settings and create a center. Each new center starts with only its designated director. The creator has no automatic access. Host managers can add a verified email under Staff with the Pickup only role. Visitors see only offered times and their own approved shifts. All pickups require host approval. Use the center picker to switch, then add staff to that center by verified email. Roles, shifts, time off, availability and requests stay local to each roster. Conflict checks cover only the selected center. Center names must be unique. Existing installations with migrations 001 and 002 should apply only 003 before deploying the updated function.
+
+## Staff profiles and schedule email
+
+Apply migration 004 before deploying the updated function. Verified roster members complete one private profile across centers on first sign-in. The roster name stays under center management.
+
+Set RESEND_API_KEY and STAFFLINE_FROM_EMAIL in Supabase Edge Function secrets. Use a sending key and an address on a verified Resend domain. Never put credentials in the repository or client environment. Update the schedule link in handlers.ts when changing production domains.
+
+Publishing or approving a reassignment sends one private summary per affected profile with alerts enabled. Delivery is attempted after the schedule saves. A warning means staff may need manual follow-up. Failed or unconfigured deliveries are not queued for replay. Run npm test for mocked delivery and role checks.

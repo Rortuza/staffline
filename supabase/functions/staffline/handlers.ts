@@ -1,5 +1,5 @@
 import {load,newCenter} from "./access";
-import { seed,uid,colors,emptyPerson,weekOf,inWeek,addDays,conflicts,today, type State,type Person,type Shift,type RequestItem,type Slot,type Snapshot,type Role } from "../../../app/model";
+import { range,seed,uid,colors,emptyPerson,weekOf,inWeek,addDays,conflicts,today, type State,type Person,type Shift,type RequestItem,type Slot,type Snapshot,type Role } from "../../../app/model";
 export const dynamic="force-dynamic";
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 const admin=(p:Person)=>p.role==="CD"||p.role==="ACD";
@@ -31,6 +31,17 @@ export async function POST(req:Request){
  const l=await load(req);if("error" in l)return l.error;const {data:s,owner,db,row}=l;
  try{
  const body=await req.json() as any,a=body.action,p=body.payload||{},who=actorFor(s,owner,body.as);const isAdmin=admin(who);
+ if(a==="saveProfile"){
+   check(who.id===owner.id,"Exit preview to edit your profile.")
+   const full_name=clean(p.full_name,101).replace(/\s+/g," "),phone=clean(p.phone,31)
+   check(full_name.length>0&&full_name.length<=100,"Enter your full name.")
+   check(/^\+?[0-9 ().-]{7,30}$/.test(phone)&&/^\d{7,15}$/.test(phone.replace(/\D/g,"")),"Enter a valid phone number with 7 to 15 digits.")
+   const profile={full_name,phone,alerts:p.alerts!==false}
+   const saved=await db.from("staffline_profiles").upsert({...profile,user_id:l.userId})
+   if(saved.error)return json({error:"Could not save your profile. Please try again."},503)
+   return json({...snapshot(s,owner,who,row.revision),...l.scope,profile})
+ }
+ const before=structuredClone(s.published)
  if(who.role==="Coverage"&&a!=="pickup"&&a!=="cancelRequest")return json({error:"Pickup-only access."},403)
  check(body.revision===row.revision,"The schedule changed. Refresh and try again.");
  const manager=()=>check(isAdmin,"Management permission required.");
@@ -74,6 +85,40 @@ export async function POST(req:Request){
  if(res.error?.code==="23505")return json({error:"That center name is already in use."},400);
  if(res.error)return json({error:"Unable to save the schedule."},503);
  if(res.data.length!==1)return json({error:"Someone else updated the schedule. Refresh and try again."},409);
- const actual=s.staff.find(x=>x.id===who.id)||s.staff.find(x=>x.id===owner.id)!;return json({...snapshot(s,s.staff.find(x=>x.id===owner.id)!,actual,row.revision+1),...l.scope,centers:l.scope.centers.map(c=>c.id===l.scope.centerId?{...c,center:s.center}:c)});
+ const mailWarning=(a==="publish"||a==="decide")?await notifyChanges(db,l.mail,s,before,l.scope.centerId,row.revision+1).catch(()=>"Email delivery could not be confirmed. Please contact affected staff."):undefined
+ const actual=s.staff.find(x=>x.id===who.id)||s.staff.find(x=>x.id===owner.id)!;return json({...snapshot(s,s.staff.find(x=>x.id===owner.id)!,actual,row.revision+1),...l.scope,mailWarning,centers:l.scope.centers.map(c=>c.id===l.scope.centerId?{...c,center:s.center}:c)});
  }catch(e){return json({error:(e as Error).message},400);}
+}
+
+async function notifyChanges(db:Exclude<Awaited<ReturnType<typeof load>>,{error:Response}>['db'],mail:{key?:string;from?:string},s:State,before:Shift[],center:number,revision:number){
+ const signature=(x:Shift)=>JSON.stringify([x.date,x.start,x.end,x.note||""])
+ const describe=(x:Shift)=>x.date+" · "+range(x)
+ const changes=s.staff.flatMap(person=>{
+   if(!person.active||person.sample||!person.email)return []
+   const old=before.filter(x=>x.person===person.id)
+   const next=s.published.filter(x=>x.person===person.id)
+   if(JSON.stringify(old.map(signature).sort())===JSON.stringify(next.map(signature).sort()))return []
+   const lines:string[]=[]
+   for(const shift of old){
+     const updated=next.find(x=>x.id===shift.id)
+     if(!updated)lines.push("Removed: "+describe(shift))
+     else if(signature(updated)!==signature(shift))lines.push(describe(shift)===describe(updated)?"Notes updated: "+describe(shift):"Changed: "+describe(shift)+" to "+describe(updated))
+   }
+   for(const shift of next)if(!old.some(x=>x.id===shift.id))lines.push("Added: "+describe(shift))
+   return [{from:mail.from,to:[person.email.toLowerCase()],subject:"Staffline schedule update · "+s.center.replace(/[\r\n]/g," "),
+    text:["Your published schedule at "+s.center+" has changed.","",...lines,"","Times are local to the center. Sign in for details:","https://staffline-six.vercel.app/?center="+center].join("\n")}]
+ })
+ for(let i=0;i<changes.length;i+=100){
+   const batch=changes.slice(i,i+100)
+   const {data,error}=await db.from("staffline_recipients").select("email").in("email",batch.map(m=>m.to[0]))
+   if(error)throw error
+   const messages=batch.filter(m=>data.some(x=>x.email===m.to[0]))
+   if(!messages.length)continue
+   if(!mail.key||!mail.from)return "Email alerts are not configured. Please notify affected staff."
+   const response=await fetch("https://api.resend.com/emails/batch",{
+     method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+mail.key,"Idempotency-Key":"staffline-"+center+"-"+revision+"-"+i},
+     body:JSON.stringify(messages),signal:AbortSignal.timeout(6500)
+   })
+   if(!response.ok)throw Error("Email delivery failed")
+ }
 }

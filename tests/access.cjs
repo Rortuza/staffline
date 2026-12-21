@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict")
 const {GET,POST}=require('../out/supabase/functions/staffline/handlers.js')
 Object.assign(process.env,{NEXT_PUBLIC_SUPABASE_URL:'https://test.invalid',SUPABASE_SECRET_KEY:'test-only',STAFFLINE_DIRECTOR_EMAIL:'director@example.org'})
+const profiles={},sent=[]
+global.Deno={env:{get:()=> 'test'}}
 let row
 const rows=[]
 global.fetch=async (url,opts)=>{
@@ -9,6 +11,16 @@ global.fetch=async (url,opts)=>{
   const id=new Headers(opts.headers).get('authorization').split(' ')[1]
   return Response.json({id,email:id+'@example.org',email_confirmed_at:id==='unverified'?null:'2026-01-01'})
  }
+ if(path==='/rest/v1/staffline_profiles'){
+   if(opts.method==='POST'){
+    const {user_id,...info}=JSON.parse(opts.body)
+    profiles[user_id]=info
+    return new Response(null,{status:201})
+   }
+   return Response.json([profiles[new URL(url).searchParams.get("user_id").slice(3)]].filter(Boolean))
+ }
+ if(path==='/rest/v1/staffline_recipients')return Response.json(Object.keys(profiles).filter(id=>profiles[id].alerts).map(id=>({email:id+'@example.org'})))
+ if(path==='/emails/batch'){sent.push(...JSON.parse(opts.body));return Response.json({})}
  if(path==="/rest/v1/staffline_director")return Response.json([{email:"director@example.org"}])
  assert.equal(path,'/rest/v1/staffline_workspace')
  const query=new URL(url).searchParams
@@ -42,9 +54,16 @@ function call(id,body,center=1){
  assert.equal((await call('director')).status,200)
  assert.equal(row.data.staff[0].role,'CD')
  assert.equal((await call('unknown')).status,403)
+ const save={action:'saveProfile',payload:{full_name:'Director',phone:'555-555-0123',user_id:'tester'}}
+ assert.equal((await (await call('director')).json()).profile,null)
+ assert.equal((await call('director',{action:'saveProfile',payload:{full_name:'bad'}})).status,400)
+ assert.equal((await (await call('director',save)).json()).profile.phone,save.payload.phone)
+ assert.equal(profiles.tester,undefined)
  const add={action:'savePerson',payload:{name:'Tester',role:'Instructor',email:'tester@example.org'},revision:0}
  assert.equal((await call('director',add)).status,200)
  const view=await (await call('tester')).json()
+ assert.equal(view.profile,null)
+ assert.ok(!JSON.stringify(view).includes(save.payload.phone))
  assert.equal(view.actor.role,'Instructor')
  assert.equal(view.data.staff[0].email,'')
  assert.equal((await call('tester',{...add,revision:1})).status,400)
@@ -60,6 +79,7 @@ function call(id,body,center=1){
  assert.equal((await call('tester',add,2)).status,403)
  const grant={...add,payload:{name:"Guest",email:"director@example.org",role:"Coverage"}}
  assert.equal((await call('host',grant,2)).status,200)
+ assert.equal((await call("host",save,2)).status,200)
  const host=rows[1].data.staff[0]
  const shift={id:'shift',person:host.id,date:'2099-01-01',start:'13:00',end:'15:00',note:'private'}
  rows[1].data.published=[shift,{...shift,id:"hidden"}]
@@ -81,6 +101,17 @@ function call(id,body,center=1){
  assert.equal(rows[1].data.published[0].person,guest.actor.id)
  assert.equal(rows[0].data.center,'Acton-Concord')
  assert.equal(rows[1].data.center,'Sudbury-Wayland')
+ assert.deepEqual(sent.map(x=>x.to[0]).sort(),['director@example.org','host@example.org'])
+ assert.ok(!JSON.stringify(sent).includes("private"))
+ const publish={action:"publish",payload:{week:shift.date},revision:3}
+ assert.equal((await call("host",publish,2)).status,200)
+ assert.equal(sent.length,2)
+ profiles.director.alerts=false
+ rows[1].data.drafts=[]
+ assert.equal((await call("host",{...publish,revision:4},2)).status,200)
+ assert.equal(sent.length,3)
+ assert.equal(sent[2].to[0],"host@example.org")
+ console.log('Profiles and targeted schedule emails passed')
  console.log('Center creation, isolation and per-center roles passed')
  console.log('Access and revision checks passed')
 })()

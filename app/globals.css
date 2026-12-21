@@ -116,3 +116,16 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .center-select option{background:var(--surface);color:var(--text)}
 .center-select svg{position:absolute;right:0;top:5px;pointer-events:none}
 .center-add{display:flex;align-items:center;gap:5px;background:transparent;border:0;border-top:1px solid var(--edge);padding:10px 0 0;color:var(--accent);font-size:13px;font-weight:600}
+
+.account-page{min-height:100dvh;display:grid;place-items:center;padding:22px 14px}
+.account-card{width:min(100%,460px);padding:clamp(20px,5vw,34px);box-shadow:var(--shadow)}
+.account-card h1{margin:24px 0 8px;font-size:26px}
+.account-card p{font-size:14px;line-height:1.55;margin:0 0 22px}
+.account-row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.account-row strong{margin-right:auto;font-size:20px}
+.account-card form{display:grid;gap:18px}
+.account-card input[readonly]{background:var(--soft);color:var(--meta)}
+.account-check{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.4}
+.account-check input{width:18px;height:18px;accent-color:var(--red);flex-shrink:0}
+.account-alert{background:var(--warn);color:var(--warnink);padding:12px;border-radius:8px;line-height:1.5}
+.account-card [role=alert]{color:var(--accent);font-size:14px}

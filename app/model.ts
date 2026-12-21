@@ -6,7 +6,7 @@ export type RequestItem = {id:string; type:"pickup"|"swap"|"timeoff"; requester:
 export type Offer = {shift:string; by:string; created:string; pending?:boolean};
 export type Notification = {id:string; person:string|"all"; text:string; at:string};
 export type State = {demo:boolean; center:string; staff:Person[]; drafts:Shift[]; published:Shift[]; publishedWeeks:string[]; offers:Offer[]; requests:RequestItem[]; notifications:Notification[]};
-export type Snapshot = {centerId?:number;centers?:{id:number;center:string}[];canCreate?:boolean;data:State; actor:Person; owner:Person; revision:number; preview:boolean};
+export type Snapshot = {profile?:{full_name:string;phone:string;alerts:boolean}|null;emailReady?:boolean;centerId?:number;centers?:{id:number;center:string}[];canCreate?:boolean;data:State; actor:Person; owner:Person; revision:number; preview:boolean};
 export const colors = ["violet","blue","green","orange","rose","slate"];
 export const days = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 export const uid = () => crypto.randomUUID();
