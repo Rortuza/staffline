@@ -36,7 +36,8 @@ export async function load(req:Request){
  const {data:profile,error:profileError}=await db.from('staffline_profiles').select('full_name,phone,alerts').eq('user_id',user.id).maybeSingle()
  if(profileError)return fail('Could not load your profile.',503)
  const env=(globalThis as any).Deno?.env
- const mail={key:env?.get('RESEND_API_KEY'),from:env?.get('STAFFLINE_FROM_EMAIL')}
+ const brevo=env?.get('BREVO_API_KEY')
+ const mail={useBrevo:Boolean(brevo),key:brevo||env?.get('RESEND_API_KEY'),from:env?.get('STAFFLINE_FROM_EMAIL')}
  return {db,row,data,owner,userId:user.id,mail,scope:{profile,emailReady:Boolean(mail.key&&mail.from),centers,centerId,canCreate:founder&&owner.role==='CD'}}
 }
 export function newCenter(center:string,name:string,email:string):State{

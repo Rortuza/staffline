@@ -2,7 +2,8 @@ const assert = require("node:assert/strict")
 const {GET,POST}=require('../out/supabase/functions/staffline/handlers.js')
 Object.assign(process.env,{NEXT_PUBLIC_SUPABASE_URL:'https://test.invalid',SUPABASE_SECRET_KEY:'test-only',STAFFLINE_DIRECTOR_EMAIL:'director@example.org'})
 const profiles={},sent=[]
-global.Deno={env:{get:()=> 'test'}}
+let useBrevo=true
+global.Deno={env:{get:k=>k==='BREVO_API_KEY'&&!useBrevo?undefined:'test'}}
 let row
 const rows=[]
 global.fetch=async (url,opts)=>{
@@ -20,6 +21,16 @@ global.fetch=async (url,opts)=>{
    return Response.json([profiles[new URL(url).searchParams.get("user_id").slice(3)]].filter(Boolean))
  }
  if(path==='/rest/v1/staffline_recipients')return Response.json(Object.keys(profiles).filter(id=>profiles[id].alerts).map(id=>({email:id+'@example.org'})))
+ if(path==='/v3/smtp/email'){
+   const msg=JSON.parse(opts.body)
+   assert.ok(!/2099|13:00|private|Sudbury|555-555/.test(opts.body))
+   assert.ok(msg.textContent.includes("https://staffline-six.vercel.app/?center=2"))
+   for(const version of msg.messageVersions){
+     assert.equal(version.to.length,1)
+     sent.push({to:[version.to[0].email]})
+   }
+   return Response.json({messageIds:['a','b']},{status:201})
+ }
  if(path==='/emails/batch'){sent.push(...JSON.parse(opts.body));return Response.json({})}
  if(path==="/rest/v1/staffline_director")return Response.json([{email:"director@example.org"}])
  assert.equal(path,'/rest/v1/staffline_workspace')
@@ -106,6 +117,7 @@ function call(id,body,center=1){
  const publish={action:"publish",payload:{week:shift.date},revision:3}
  assert.equal((await call("host",publish,2)).status,200)
  assert.equal(sent.length,2)
+ useBrevo=false
  profiles.director.alerts=false
  rows[1].data.drafts=[]
  assert.equal((await call("host",{...publish,revision:4},2)).status,200)

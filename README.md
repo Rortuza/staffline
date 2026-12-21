@@ -37,6 +37,6 @@ The founding director can open Settings and create a center. Each new center sta
 
 Apply migration 004 before deploying the updated function. Verified roster members complete one private profile across centers on first sign-in. The roster name stays under center management.
 
-Set RESEND_API_KEY and STAFFLINE_FROM_EMAIL in Supabase Edge Function secrets. Use a sending key and an address on a verified Resend domain. Never put credentials in the repository or client environment. Update the schedule link in handlers.ts when changing production domains.
+For the free pilot set BREVO_API_KEY and STAFFLINE_FROM_EMAIL in Supabase Edge Function secrets. Use a verified Brevo sender email. This sends only a generic update and center sign-in link per recipient. If BREVO_API_KEY is absent, RESEND_API_KEY with a verified Resend domain enables detailed summaries instead. Never put credentials in the repository or client environment. Update the schedule link in handlers.ts when changing production domains.
 
 Publishing or approving a reassignment sends one private summary per affected profile with alerts enabled. Delivery is attempted after the schedule saves. A warning means staff may need manual follow-up. Failed or unconfigured deliveries are not queued for replay. Run npm test for mocked delivery and role checks.

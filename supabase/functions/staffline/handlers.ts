@@ -90,7 +90,7 @@ export async function POST(req:Request){
  }catch(e){return json({error:(e as Error).message},400);}
 }
 
-async function notifyChanges(db:Exclude<Awaited<ReturnType<typeof load>>,{error:Response}>['db'],mail:{key?:string;from?:string},s:State,before:Shift[],center:number,revision:number){
+async function notifyChanges(db:Exclude<Awaited<ReturnType<typeof load>>,{error:Response}>['db'],mail:{key?:string;from?:string;useBrevo:boolean},s:State,before:Shift[],center:number,revision:number){
  const signature=(x:Shift)=>JSON.stringify([x.date,x.start,x.end,x.note||""])
  const describe=(x:Shift)=>x.date+" · "+range(x)
  const changes=s.staff.flatMap(person=>{
@@ -115,6 +115,22 @@ async function notifyChanges(db:Exclude<Awaited<ReturnType<typeof load>>,{error:
    const messages=batch.filter(m=>data.some(x=>x.email===m.to[0]))
    if(!messages.length)continue
    if(!mail.key||!mail.from)return "Email alerts are not configured. Please notify affected staff."
+   if(mail.useBrevo){
+     // Only recipient addresses and the sign-in link leave Staffline.
+     const link="https://staffline-six.vercel.app/?center="+center
+     const response=await fetch("https://api.brevo.com/v3/smtp/email",{
+       method:"POST",headers:{"Content-Type":"application/json","api-key":mail.key},
+       body:JSON.stringify({
+         sender:{email:mail.from,name:"Staffline"},
+         subject:"Your Staffline schedule has changed",
+         textContent:"Your published schedule has changed. Sign in to review your shifts: "+link,
+         htmlContent:'<html><body><p>Your published schedule has changed.</p><p><a href="'+link+'">Sign in to review your shifts</a></p></body></html>',
+         messageVersions:messages.map(m=>({to:[{email:m.to[0]}]}))
+       }),signal:AbortSignal.timeout(6500)
+     })
+     if(!response.ok)throw Error("Email delivery failed")
+     continue
+   }
    const response=await fetch("https://api.resend.com/emails/batch",{
      method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+mail.key,"Idempotency-Key":"staffline-"+center+"-"+revision+"-"+i},
      body:JSON.stringify(messages),signal:AbortSignal.timeout(6500)
