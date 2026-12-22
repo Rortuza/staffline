@@ -129,3 +129,40 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .account-check input{width:18px;height:18px;accent-color:var(--red);flex-shrink:0}
 .account-alert{background:var(--warn);color:var(--warnink);padding:12px;border-radius:8px;line-height:1.5}
 .account-card [role=alert]{color:var(--accent);font-size:14px}
+
+.auth-shell{min-height:100dvh;display:grid;place-items:center;padding:28px 16px;background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--tint) 62%,transparent),transparent 63%)}
+.auth-card{display:grid;gap:16px;width:min(100%,416px);min-width:0;padding:clamp(22px,5vw,36px);background:var(--surface);border:1px solid var(--edge);border-radius:22px;box-shadow:0 12px 44px #3b172309;overflow-wrap:anywhere}
+.auth-brand{display:flex;align-items:center;font-weight:720;font-size:23px;letter-spacing:-1px;margin-bottom:8px}
+.auth-brand .brand-mark{margin-right:10px}
+.auth-brand>span:last-child{color:var(--accent)}
+.auth-card h1{font-size:27px;letter-spacing:-.035em;font-weight:630;margin:0}
+.auth-card h1+p{margin-top:-8px}
+.auth-card p,.auth-bottom{font-size:14px;color:var(--meta);line-height:1.5}
+.auth-card a{text-decoration:none}
+.auth-card .auth-link,.auth-bottom a{color:var(--accent);font-weight:580;border:0;background:none;font-size:14px;text-align:center}
+.auth-link:hover,.auth-bottom a:hover{text-decoration:underline}
+.auth-bottom{padding-top:18px;text-align:center;border-top:1px solid var(--edge)}
+.auth-symbol{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--tint);color:var(--accent)}
+.auth-form{display:grid;gap:16px;margin:6px 0 4px;min-width:0}
+.auth-form .field label{font-size:14px;font-weight:600;color:var(--sub)}
+.auth-form small,.profile-hint{margin-top:-10px;color:var(--meta);font-size:12px;line-height:1.5}
+.auth-form input,.auth-form button.primary,.auth-form button.secondary{min-height:44px}
+.auth-password{position:relative;display:flex}
+.auth-password input{width:100%;padding-right:48px}
+.auth-password button{position:absolute;right:2px;top:2px;bottom:2px;width:42px;border:none;border-radius:10px;background:transparent;color:var(--meta);display:grid;place-items:center}
+.auth-password button:hover{background:var(--soft);color:var(--ink)}
+.auth-card [role=alert]{color:var(--accent);font-size:14px;background:var(--tint);border-radius:9px;padding:10px 12px}
+.account-page .account-card{width:min(100%,530px);min-width:0}
+.account-card .muted{display:block}
+.account-card .field select{max-width:100%}
+.profile-summary{padding:16px;background:var(--soft);border-radius:14px;margin:0 0 20px;overflow-wrap:anywhere}
+.profile-person{display:flex;align-items:center;gap:10px}
+.profile-person small,.profile-summary dt{display:block;font-size:12px;color:var(--meta);margin-top:3px}
+.profile-summary dl,.name-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.profile-summary dl{grid-template-columns:2fr 3fr;margin:12px 0 0;border-top:1px solid var(--edge);padding-top:9px}
+.profile-summary dd{margin:4px 0 0;font-size:13px;font-weight:550}
+@media(max-width:540px){
+ .name-pair{grid-template-columns:1fr}.auth-form input,.account-card input{font-size:16px}
+ .account-card form,.auth-form,.auth-card{grid-template-columns:minmax(0,1fr)}
+ .account-card .account-row{flex-wrap:wrap}
+}

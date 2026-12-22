@@ -2,7 +2,7 @@
 import {Calendar,labels} from "./Calendar"
 import {calendarDates,navigate,type Mode} from "./planner"
 import "./calendar.css"
-import {Login,request,signOut} from "./session"
+import {Login,request,signOut,redirectVerification} from "./session"
 import { useState,useEffect,useMemo,type FormEvent,type ReactNode } from "react";
 import { Sun,Moon,CalendarDays,Users,ClipboardList,Settings,ChevronLeft,ChevronRight,Plus,Copy,Check,Clock,ArrowLeftRight,Bell,Menu,X,Search,Filter,ChevronDown,CalendarClock,Globe,AlertCircle,Trash2,Edit3,LogOut,CheckCircle2,Inbox,UserRound,CalendarOff,MoreHorizontal,RefreshCw } from "lucide-react";
 import {type Snapshot,type Person,type Shift,type RequestItem,type Slot,type Role,days,weekOf,addDays,fmtDate,inWeek,hours,range,time,today,conflicts,slotFor} from "./model";
@@ -32,30 +32,45 @@ function ThemeSwitch(){
   <span className="to-light" title="Switch to light mode"><Sun size={20}/><span className="sr">Switch to light mode</span></span>
  </button>
 }
+function defaultMode(choice?:string):Mode{
+ return choice==="Day"||choice==="Week"||choice==="Month"||choice==="Roster"?choice:window.matchMedia("(max-width:700px)").matches?"Day":"Week"
+}
 function App(){
  const [profileOpen,setProfileOpen]=useState(false)
  const [snap,setSnap]=useState<Snapshot|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[toast,setToast]=useState(""),[tab,setTab]=useState<Tab>("schedule"),[focus,setFocus]=useState(today),[mode,setMode]=useState<Mode>("Week"),[modal,setModal]=useState<Modal|null>(null),[query,setQuery]=useState(""),[staffFilter,setStaffFilter]=useState("all"),[view,setView]=useState("team"),[mobile,setMobile]=useState(false),[showNotifications,setShowNotifications]=useState(false),[reqFilter,setReqFilter]=useState("pending");
  const week=weekOf(focus)
  const [as,setAs]=useState(""),[showRole,setShowRole]=useState(false);
- async function refresh(person=as){setError("");try{const params=new URLSearchParams(location.search);const selected=snap?.centerId||params.get("center");const url=new URLSearchParams();if(selected)url.set("center",String(selected));if(person)url.set("as",person);const response=await request("/api/state?"+url.toString(),{cache:"no-store"});const data=await response.json() as any;if(!response.ok){if(response.status===403&&selected){location.replace("/");return}throw Error(data.error)}setSnap(data);}catch(e){setError((e as Error).message);}}
- useEffect(()=>{if(window.matchMedia("(max-width:700px)").matches)setMode("Day");refresh("");const handler=(e:Event)=>setModal({kind:"swap",data:(e as CustomEvent).detail});const detail=(e:Event)=>setModal({kind:"notice",data:(e as CustomEvent).detail});document.addEventListener("staffline-swap",handler);document.addEventListener("staffline-detail",detail);return()=>{document.removeEventListener("staffline-swap",handler);document.removeEventListener("staffline-detail",detail);};},[]);
+ async function refresh(person=as){setError("");try{const params=new URLSearchParams(location.search);const selected=snap?.centerId||params.get("center");const url=new URLSearchParams();if(selected)url.set("center",String(selected));if(person)url.set("as",person);const response=await request("/api/state?"+url.toString(),{cache:"no-store"});const data=await response.json() as any;if(!response.ok){if(response.status===403&&selected){location.replace("/");return}throw Error(data.error)}if(!snap)setMode(defaultMode(data.profile?.calendar_view));setSnap(data);}catch(e){setError((e as Error).message);}}
+ useEffect(()=>{if(redirectVerification())return;refresh("");const handler=(e:Event)=>setModal({kind:"swap",data:(e as CustomEvent).detail});const detail=(e:Event)=>setModal({kind:"notice",data:(e as CustomEvent).detail});document.addEventListener("staffline-swap",handler);document.addEventListener("staffline-detail",detail);return()=>{document.removeEventListener("staffline-swap",handler);document.removeEventListener("staffline-detail",detail);};},[]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(""),4500);return()=>clearTimeout(t);},[toast]);
  async function mutate(action:string,payload:any,message:string,close=true){if(!snap||busy)return false;setBusy(true);try{const response=await request("/api/state?center="+(snap.centerId||1),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,payload,revision:snap.revision,as})});const data=await response.json() as any;if(!response.ok){if(response.status===403){location.replace("/");return false}if(response.status===409||String(data.error).includes("Refresh"))await refresh();throw Error(data.error);}if(action==="saveShift"&&payload.date)setFocus(payload.date);if(action==="createCenter"){(document.getElementById("center-form") as HTMLFormElement|null)?.reset()}setSnap(data);setToast([message,data.mailWarning].filter(Boolean).join(" "));if(close)setModal(null);return true;}catch(e){setToast((e as Error).message);return false;}finally{setBusy(false);}}
- if(!snap)return <div className="loading"><div className="brand-mark"><CalendarDays size={24}/></div><h1>Staffline</h1>{error?<Login error={error}/>:<p>Loading your center's schedule…</p>}</div>;
+ if(!snap)return error?<Login error={error}/>:<div className="loading"><div className="brand-mark"><CalendarDays size={24}/></div><h1>Staffline</h1><p>Loading your schedule…</p></div>
  const {data,actor,owner,preview}=snap,manager=(actor.role==="CD"||actor.role==="ACD");
- if(snap.profile===null||profileOpen)return <main className="account-page">
+ if(snap.profile===null||profileOpen){
+ const localDate=today(),localTime=new Date().toLocaleTimeString("en-GB",{timeZone:"America/New_York",hour:"2-digit",minute:"2-digit"})
+ const mine=data.published.filter(s=>s.person===owner.id)
+ const upcoming=mine.filter(s=>s.date>localDate||s.date===localDate&&s.end>localTime).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start))[0]
+ const weekHours=mine.filter(s=>inWeek(s,weekOf(localDate))).reduce((n,s)=>n+hours(s),0)
+ return <main className="account-page">
   <section className="section-card account-card">
    <div className="account-row"><div className="brand-mark"><CalendarDays size={22}/></div><strong>Staffline</strong><ThemeSwitch/></div>
    <h1>{snap.profile?"My profile":"Welcome to Staffline"}</h1>
    <p className="muted">{snap.profile?"Update your contact details and email preferences.":"Confirm your contact details to open your schedule."} One profile covers all your centers.</p>
+   {snap.profile&&<div className="profile-summary">
+    <div className="profile-person"><Avatar p={{...owner,name:snap.profile.preferred_name||snap.profile.full_name}}/><div><strong>{snap.profile.preferred_name||snap.profile.full_name}</strong><small>{roleLabel(owner.role)} · {data.center}</small></div></div>
+    <dl><div><dt>This week</dt><dd>{hourText(weekHours)} published</dd></div><div><dt>{upcoming&&upcoming.date===localDate&&upcoming.start<=localTime?"Current shift":"Next shift"}</dt><dd>{upcoming?fmtDate(upcoming.date)+" · "+range(upcoming):"None scheduled"}</dd></div></dl>
+   </div>}
    <form onSubmit={async e=>{
      e.preventDefault()
      const f=new FormData(e.currentTarget)
-     if(await mutate("saveProfile",{full_name:f.get("full_name"),phone:f.get("phone"),alerts:f.has("alerts")},"Profile saved."))setProfileOpen(false)
+     if(await mutate("saveProfile",{full_name:f.get("full_name"),phone:f.get("phone"),preferred_name:f.get("preferred_name"),calendar_view:f.get("calendar_view")||"Auto",alerts:f.has("alerts")},"Profile saved.")){if(f.get("calendar_view")!==(snap.profile?.calendar_view||"Auto"))setMode(defaultMode(String(f.get("calendar_view"))));setProfileOpen(false)}
    }}>
-    <Field label="Full name"><input name="full_name" autoComplete="name" required maxLength={100} defaultValue={snap.profile?.full_name||owner.name}/></Field>
+    <div className="name-pair"><Field label="Full name"><input name="full_name" autoComplete="name" required maxLength={100} defaultValue={snap.profile?.full_name||owner.name}/></Field>
+    <Field label="Preferred name (optional)"><input name="preferred_name" autoComplete="nickname" maxLength={50} defaultValue={snap.profile?.preferred_name||""}/></Field></div>
+    <small className="profile-hint">Your preferred name appears in your account. Your center manages the name on the roster.</small>
     <Field label="Verified sign-in email"><input value={owner.email} readOnly type="email"/></Field>
     <Field label="Phone number"><input name="phone" autoComplete="tel" required type="tel" minLength={7} maxLength={30} placeholder="(555) 123-4567" defaultValue={snap.profile?.phone}/></Field>
+    <Field label="Default calendar view"><select name="calendar_view" defaultValue={snap.profile?.calendar_view||"Auto"}><option value="Auto">Auto (Day on mobile, Week on desktop)</option><option>Day</option><option>Week</option><option>Month</option><option>Roster</option></select></Field>
     <label className="account-check"><input type="checkbox" name="alerts" defaultChecked={snap.profile?.alerts??true}/> Email me when my published shifts change</label>
     {!snap.emailReady&&<small className="account-alert">Email delivery is pending setup. Your preference will be saved.</small>}
     {toast&&<div role="alert">{toast}</div>}
@@ -63,7 +78,7 @@ function App(){
     <button className="primary" disabled={busy}>{busy?"Saving…":snap.profile?"Save changes":"Save and continue"}</button></div>
    </form>
   </section>
- </main>
+ </main>}
  const names=(id:string)=>data.staff.find(p=>p.id===id)?.name||"Former employee";
  const staff=data.staff.filter(p=>p.active||[...data.drafts,...data.published].some(s=>s.person===p.id&&inWeek(s,week)));
  const allShifts=manager?data.drafts:data.published,weekly=allShifts.filter(s=>inWeek(s,week));
@@ -99,7 +114,7 @@ function App(){
   </div>
   <nav>{nav.map(({id,label,icon:Icon,count})=><button key={id} className={"nav-link "+(tab===id?"active":"")} onClick={()=>go(id as Tab)}><Icon size={20}/><span>{label}</span>{!!count&&<span className="nav-count">{count}</span>}</button>)}{!preview&&<button className="nav-link" onClick={()=>{setProfileOpen(true);setMobile(false);setToast("")}}><UserRound size={20}/> My profile</button>}</nav>
   <div className="sidebar-bottom">{data.demo&&(owner.role==="ACD"||owner.role==="CD")&&<div className="demo-control"><span className="demo-dot"/> Sample workspace<button className="role-button" onClick={()=>setShowRole(!showRole)}>{preview?"Preview: "+actor.name:"Preview staff view"}<ChevronDown size={15}/></button>{showRole&&<div className="role-menu"><button onClick={()=>switchRole("")}>Management view</button>{data.staff.filter(p=>p.sample&&p.role==="Instructor").map(p=><button key={p.id} onClick={()=>switchRole(p.id)}>{p.name}</button>)}</div>}</div>}
-    <div className="profile"><Avatar p={actor}/><div><strong>{preview?actor.name:snap.profile?.full_name||actor.name}</strong><small>{roleLabel(actor.role)}</small></div><button className="icon-button" onClick={signOut} title="Sign out"><LogOut size={17}/></button></div>
+    <div className="profile"><Avatar p={actor}/><div><strong>{preview?actor.name:snap.profile?.preferred_name||snap.profile?.full_name||actor.name}</strong><small>{roleLabel(actor.role)}</small></div><button className="icon-button" onClick={signOut} title="Sign out"><LogOut size={17}/></button></div>
   </div>
  </aside>
  {mobile&&<div className="mobile-overlay" onClick={()=>setMobile(false)}/>}

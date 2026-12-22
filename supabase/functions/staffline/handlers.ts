@@ -36,7 +36,11 @@ export async function POST(req:Request){
    const full_name=clean(p.full_name,101).replace(/\s+/g," "),phone=clean(p.phone,31)
    check(full_name.length>0&&full_name.length<=100,"Enter your full name.")
    check(/^\+?[0-9 ().-]{7,30}$/.test(phone)&&/^\d{7,15}$/.test(phone.replace(/\D/g,"")),"Enter a valid phone number with 7 to 15 digits.")
-   const profile={full_name,phone,alerts:p.alerts!==false}
+   const preferred_name=clean(p.preferred_name??l.scope.profile?.preferred_name,51).replace(/\s+/g," ")
+   const calendar_view=p.calendar_view??l.scope.profile?.calendar_view??"Auto"
+   check(preferred_name.length<=50,"Preferred name must be 50 characters or fewer.")
+   check(["Auto","Day","Week","Month","Roster"].includes(calendar_view),"Choose a valid calendar view.")
+   const profile={full_name,phone,alerts:p.alerts!==false,preferred_name,calendar_view}
    const saved=await db.from("staffline_profiles").upsert({...profile,user_id:l.userId})
    if(saved.error)return json({error:"Could not save your profile. Please try again."},503)
    return json({...snapshot(s,owner,who,row.revision),...l.scope,profile})

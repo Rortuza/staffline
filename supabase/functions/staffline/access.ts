@@ -33,7 +33,7 @@ export async function load(req:Request){
  const data=row.data as State
  const owner=data.staff.find(p=>p.active&&p.email.toLowerCase()===email)
  if(!owner)return fail("Access revoked.",403)
- const {data:profile,error:profileError}=await db.from('staffline_profiles').select('full_name,phone,alerts').eq('user_id',user.id).maybeSingle()
+ const {data:profile,error:profileError}=await db.from('staffline_profiles').select('full_name,phone,alerts,preferred_name,calendar_view').eq('user_id',user.id).maybeSingle()
  if(profileError)return fail('Could not load your profile.',503)
  const env=(globalThis as any).Deno?.env
  const brevo=env?.get('BREVO_API_KEY')
