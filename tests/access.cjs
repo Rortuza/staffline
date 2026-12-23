@@ -49,7 +49,7 @@ global.fetch=async (url,opts)=>{
  }
  if(query.has("id"))return Response.json(selected?[selected]:[])
  const filter=JSON.parse(query.get("data").slice(3)).staff[0]
- return Response.json(rows.filter(x=>x.data.staff.some(p=>p.email===filter.email&&p.active)).map(x=>({id:x.id,center:x.data.center})))
+ return Response.json(rows.filter(x=>x.data.staff.some(p=>p.email===filter.email&&p.active)).map(x=>({id:x.id,center:x.data.center,roster:x.data.staff,shifts:x.data.published})))
 }
 function call(id,body,center=1){
  const headers={'Content-Type':'application/json'}
@@ -128,6 +128,30 @@ function call(id,body,center=1){
  assert.equal((await call("host",{...publish,revision:4},2)).status,200)
  assert.equal(sent.length,3)
  assert.equal(sent[2].to[0],"host@example.org")
+ const id0=row.data.staff[0].id
+ const plan={rules:[{day:0,start:'15:00',end:'17:00',need:1,skill:'Algebra'}],team:[{id:id0,target:12,rate:27,skills:['Algebra']}]}
+ const post=(user,action,payload)=>call(user,{action,payload,revision:row.revision})
+ assert.equal((await post('tester','savePlan',plan)).status,400)
+ assert.equal((await post('director','savePlan',plan)).status,200)
+ assert.equal((await (await call('tester')).json()).data.plan,undefined)
+ assert.equal((await post('director','savePerson',{...add.payload,email:"helper@example.org",role:"ACD"})).status,200)
+ assert.equal((await (await call('helper')).json()).data.plan.team[0].rate,undefined)
+ assert.equal((await post('helper','savePerson',{...add.payload,email:"fake@example.org",role:"CD"})).status,400)
+ assert.equal((await post('helper','savePlan',{...plan,team:[{...plan.team[0],rate:1}]})).status,200)
+ assert.equal(row.data.plan.team[0].rate,27)
+ row.data.staff[0].availability[0]={start:'14:00',end:'17:00'}
+ const week='2099-01-05'
+ assert.equal((await post('tester','generateWeek',{week})).status,400)
+ assert.equal((await post('director','generateWeek',{week})).status,200)
+ assert.equal(row.data.drafts.length,1)
+ assert.equal(row.data.published.length,0)
+ assert.equal(sent.length,3)
+ rows[1].data.published=[{...row.data.drafts[0],person:guest.actor.id}]
+ const blocked=await post('director','publish',{week})
+ assert.match((await blocked.json()).error,/another center/)
+ assert.equal(row.data.published.length,0)
+ assert.equal(sent.length,3)
+ console.log('Planning permissions, draft isolation and cross-center overlap checks passed')
  console.log('Profiles and targeted schedule emails passed')
  console.log('Center creation, isolation and per-center roles passed')
  console.log('Access and revision checks passed')

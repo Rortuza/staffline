@@ -1,3 +1,4 @@
+import {fit,validatePlan,generate} from "../../../app/plus"
 import {load,newCenter} from "./access";
 import { range,seed,uid,colors,emptyPerson,weekOf,inWeek,addDays,conflicts,today, type State,type Person,type Shift,type RequestItem,type Slot,type Snapshot,type Role } from "../../../app/model";
 export const dynamic="force-dynamic";
@@ -13,6 +14,13 @@ const ping=(s:State,person:string,text:string)=>{s.notifications.unshift({id:uid
 function actorFor(s:State,owner:Person,as:unknown){if(as&&as!==owner.id){const p=s.staff.find(x=>x.id===as);check(admin(owner)&&s.demo&&p?.sample&&p.active,"Preview is only available for sample staff.");return p!;}return owner;}
 function snapshot(data:State,owner:Person,actor:Person,revision:number):Snapshot{
  const view=structuredClone(data);
+ if(view.plan&&actor.role!=="CD")view.plan.team.forEach(m=>delete m.rate)
+ if(!admin(actor))delete view.plan
+ for(const offer of view.offers){
+   const shift=data.published.find(x=>x.id===offer.shift)
+   if(shift&&actor.id!==shift.person)offer.fit=fit(data,actor,shift)
+ }
+ view.offers.sort((a,b)=>(b.fit?.score??-2)-(a.fit?.score??-2))
  if(!admin(actor)){view.drafts=[];view.offers=view.offers.map(o=>({...o,pending:data.requests.some(r=>r.shift===o.shift&&r.status==="pending")}));view.staff=view.staff.map(p=>p.id===actor.id?p:{...p,email:"",availability:{},overrides:{}});view.requests=view.requests.filter(r=>r.requester===actor.id||r.type==="swap"&&view.published.some(x=>x.id===r.otherShift&&x.person===actor.id));}
  view.notifications=view.notifications.filter(n=>n.person==="all"||n.person===actor.id||admin(actor)&&n.person==="management");
  if(actor.role==="Coverage"){
@@ -23,7 +31,7 @@ function snapshot(data:State,owner:Person,actor:Person,revision:number):Snapshot
    view.offers=view.offers.filter(o=>data.published.some(x=>x.id===o.shift&&x.date>=today())).map(o=>({...o,by:""}))
    view.published=view.published.filter(x=>x.person===actor.id||view.offers.some(o=>o.shift===x.id)).map(x=>x.person===actor.id?x:{...x,person:"",note:""})
  }
- return{data:view,actor,owner,revision,preview:actor.id!==owner.id};
+ return{data:view,preferredHours:data.plan?.team.find(m=>m.id===actor.id)?.target??null,actor,owner,revision,preview:actor.id!==owner.id};
 }
 export async function GET(req:Request){const l=await load(req);if("error" in l)return l.error;try{const actor=actorFor(l.data!,l.owner!,new URL(req.url).searchParams.get("as"));return json({...snapshot(l.data!,l.owner!,actor,l.row!.revision),...l.scope});}catch(e){return json({error:(e as Error).message},400);}}
 export async function POST(req:Request){
@@ -65,15 +73,35 @@ export async function POST(req:Request){
    if(made.error)return json({error:made.error.code==="23505"?"That center name is already in use.":"Could not create center."},400)
    return json({...snapshot(s,owner,who,row.revision),...l.scope})
  }
+ else if(a==="savePlan"){
+   manager()
+   s.plan=validatePlan(p,s,who.role==="CD")
+ }
+ else if(a==="generateWeek"){
+   manager()
+   check(dateOk(p.week)&&weekOf(p.week)===p.week,"Select a valid week.")
+   const shifts=generate(s,p.week)
+   check(shifts.length>0,"No eligible shifts to add.")
+   s.drafts.push(...shifts.map(x=>({...x,id:uid()})))
+ }
  else if(a==="saveShift"){manager();check(staff(p.person),"Choose an active employee.");check(staff(p.person)?.role!=="Coverage"||s.published.some(y=>y.id===p.id&&y.person===p.person),"Pickup-only staff must request an offered shift.");check(dateOk(p.date)&&validSlot(p),"Enter a date and a valid same-day shift.");const x:Shift={id:p.id||uid(),person:p.person,date:p.date,start:p.start,end:p.end,note:clean(p.note,200)};const i=s.drafts.findIndex(y=>y.id===x.id);if(i>=0)s.drafts[i]=x;else {s.drafts.push(x);const repeat=Number(p.repeat||1);check(Number.isInteger(repeat)&&repeat>=1&&repeat<=12,"Choose between 1 and 12 weeks.");for(let k=1;k<repeat;k++)s.drafts.push({...x,id:uid(),date:addDays(x.date,k*7)});}}
  else if(a==="deleteShift"){manager();s.drafts=s.drafts.filter(x=>x.id!==p.id);}
  else if(a==="copyWeek"){manager();check(dateOk(p.week),"Choose a valid week.");const w=weekOf(p.week);check(!s.drafts.some(x=>inWeek(x,w)),"This week already contains shifts. Clear those drafts before copying.");const previous=addDays(w,-7);s.drafts.push(...s.drafts.filter(x=>inWeek(x,previous)&&staff(x.person)&&staff(x.person)?.role!=="Coverage").map(x=>({...x,id:uid(),date:addDays(x.date,7)})));}
  else if(a==="publish"){manager();check(dateOk(p.week),"Invalid week.");const w=weekOf(p.week),next=s.drafts.filter(x=>inWeek(x,w)&&staff(x.person));for(const old of s.published.filter(x=>inWeek(x,w))){const n=next.find(x=>x.id===old.id);if(!n||JSON.stringify(n)!==JSON.stringify(old))cancelShift(old.id);}
  s.published=[...s.published.filter(x=>!inWeek(x,w)),...structuredClone(next)];if(!s.publishedWeeks.includes(w))s.publishedWeeks.push(w);ping(s,"all","Schedule for "+w+" has been published.");}
  else if(a==="savePerson"){manager();check(clean(p.name)&&validRole(p.role),"Name and role are required.");const email=clean(p.email,180).toLowerCase();check(!email||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),"Enter a valid email.");check(!email||!s.staff.some(x=>x.email===email&&x.id!==p.id),"This email is already registered.");
- const existing=s.staff.find(x=>x.id===p.id);if(existing){check(existing.id!==owner.id||p.role===owner.role&&email===owner.email,"You cannot modify your own access role or email.");check(existing.id!==s.staff[0].id||p.role==="CD"&&email===existing.email,"The founding CD account cannot be reassigned.");Object.assign(existing,{name:clean(p.name,80),role:p.role,email,active:true,sample:existing.sample&&!email});}else{check(email||s.demo,"An email is required for live employees.");s.staff.push({...emptyPerson(clean(p.name,80),email,p.role,colors[s.staff.length%colors.length]),sample:!email});}}
- else if(a==="deactivate"){manager();check(p.id!==owner.id&&p.id!==s.staff[0].id,"You cannot deactivate yourself or the founding director.");const x=staff(p.id);check(x,"Employee not found.");check(!s.drafts.some(y=>y.person===x!.id&&y.date>=today())&&!s.published.some(y=>y.person===x!.id&&y.date>=today()),"Remove and publish this employee's future shifts before deactivating.");x!.active=false;s.requests.forEach(r=>{if(r.requester===p.id&&r.status==="pending")r.status="cancelled"});}
- else if(a==="availability"){const target=staff(p.id||who.id);check(target&&(isAdmin||target.id===who.id),"Employee not found.");check(p.availability&&p.overrides,"Invalid availability.");for(const [k,v] of Object.entries(p.availability)){check(/^[0-6]$/.test(k)&&(v===null||validSlot(v)),"Invalid weekly availability.");}for(const [k,v] of Object.entries(p.overrides)){check(dateOk(k)&&(v===null||validSlot(v)),"Invalid date override.");}target!.availability=p.availability;target!.overrides=p.overrides;ping(s,"management",target!.name+" updated availability.");}
+ const existing=s.staff.find(x=>x.id===p.id);
+ check(who.role==="CD"||p.role!=="CD"&&existing?.role!=="CD","Only a CD can manage director access.")
+ if(existing){check(existing.id!==owner.id||p.role===owner.role&&email===owner.email,"You cannot modify your own access role or email.");check(existing.id!==s.staff[0].id||p.role==="CD"&&email===existing.email,"The founding CD account cannot be reassigned.");Object.assign(existing,{name:clean(p.name,80),role:p.role,email,active:true,sample:existing.sample&&!email});}else{check(email||s.demo,"An email is required for live employees.");s.staff.push({...emptyPerson(clean(p.name,80),email,p.role,colors[s.staff.length%colors.length]),sample:!email});}}
+ else if(a==="deactivate"){manager();check(p.id!==owner.id&&p.id!==s.staff[0].id,"You cannot deactivate yourself or the founding director.");const x=staff(p.id);check(x,"Employee not found.");check(who.role==="CD"||x?.role!=="CD","Only a CD can deactivate another CD.");check(!s.drafts.some(y=>y.person===x!.id&&y.date>=today())&&!s.published.some(y=>y.person===x!.id&&y.date>=today()),"Remove and publish this employee's future shifts before deactivating.");x!.active=false;s.requests.forEach(r=>{if(r.requester===p.id&&r.status==="pending")r.status="cancelled"});}
+ else if(a==="availability"){const target=staff(p.id||who.id);check(target&&(isAdmin||target.id===who.id),"Employee not found.");check(p.availability&&p.overrides,"Invalid availability.");for(const [k,v] of Object.entries(p.availability)){check(/^[0-6]$/.test(k)&&(v===null||validSlot(v)),"Invalid weekly availability.");}for(const [k,v] of Object.entries(p.overrides)){check(dateOk(k)&&(v===null||validSlot(v)),"Invalid date override.");}if(p.preferredHours!==undefined){
+  check(p.preferredHours===null||Number.isFinite(p.preferredHours)&&p.preferredHours>=0&&p.preferredHours<=168,"Enter 0 to 168 preferred weekly hours.")
+  s.plan??={rules:[],team:[]}
+  const member=s.plan.team.find(x=>x.id===target!.id)
+  if(member)member.target=p.preferredHours
+  else s.plan.team.push({id:target!.id,skills:[],target:p.preferredHours})
+ }
+ target!.availability=p.availability;target!.overrides=p.overrides;ping(s,"management",target!.name+" updated availability.");}
  else if(a==="offer"){const x=shift(p.shift);check(x&&x.person===who.id&&x.date>=today(),"You can only offer your own upcoming published shift.");check(!s.offers.some(o=>o.shift===x!.id)&&!pending(x!.id),"This shift already has a coverage request.");s.offers.push({shift:x!.id,by:who.id,created:new Date().toISOString()});ping(s,"all",who.name+" offered a shift on "+x!.date+".");}
  else if(a==="withdraw"){const o=s.offers.find(o=>o.shift===p.shift);check(o&&(o.by===who.id||isAdmin),"Offer not found.");cancelShift(p.shift);}
  else if(a==="pickup"){const x=shift(p.shift);check(x&&x.date>=today()&&s.offers.some(o=>o.shift===x!.id)&&x.person!==who.id,"This shift is not available.");check(!pending(x!.id),"A request is already pending.");check(!conflicts({...x!,person:who.id},s.published,s.staff,s.requests).includes("Overlapping shift"),"This shift overlaps your schedule.");s.requests.unshift({id:uid(),type:"pickup",requester:who.id,shift:x!.id,note:"",status:"pending",created:new Date().toISOString()});ping(s,"management",who.name+" requested shift coverage.");}
@@ -85,6 +113,21 @@ export async function POST(req:Request){
  else if(a==="settings"){manager();check(clean(p.center),"Center name is required.");s.center=clean(p.center,100);}
  else if(a==="clearDemo"){check(isAdmin&&who.id===owner.id&&s.demo,"Only management can clear sample data.");const ids=new Set(s.staff.filter(x=>x.sample).map(x=>x.id));s.staff=s.staff.filter(x=>!x.sample);s.drafts=[];s.published=[];s.offers=[];s.requests=[];s.notifications=[];s.publishedWeeks=[];s.demo=false;}
  else throw new Error("Unknown action.");
+ if(a==="publish"||a==="decide"||a==="pickup"){
+   const changed=s.published.filter(x=>!before.some(y=>x.id===y.id&&x.person===y.person&&x.date===y.date&&x.start===y.start&&x.end===y.end))
+   if(a==="pickup"&&shift(p.shift))changed.push({...shift(p.shift)!,person:who.id})
+   const emails=new Set(changed.map(x=>staff(x.person)?.email).filter(Boolean))
+   await Promise.all([...emails].map(async email=>{
+    const result=await db.from("staffline_workspace").select("id,roster:data->staff,shifts:data->published").contains("data",{staff:[{email,active:true}]})
+    check(!result.error,"Could not check cross-center coverage. Try again.")
+    for(const other of result.data||[]){
+     if(Number(other.id)===l.scope.centerId)continue
+     const person=(other.roster as Person[]).find(x=>x.email===email&&x.active)
+     if(!person)continue
+     check(!changed.some(x=>staff(x.person)?.email===email&&(other.shifts as Shift[]).some(y=>y.person===person.id&&x.date===y.date&&x.start<y.end&&y.start<x.end)),"A shift overlaps published hours at another center. Review the times.")
+    }
+   }))
+ }
  const res=await db.from("staffline_workspace").update({data:s,revision:row.revision+1}).eq("id",l.scope.centerId).eq("revision",row.revision).select("revision");
  if(res.error?.code==="23505")return json({error:"That center name is already in use."},400);
  if(res.error)return json({error:"Unable to save the schedule."},503);

@@ -40,3 +40,11 @@ Apply migration 004 before deploying the updated function. Verified roster membe
 For the free pilot set BREVO_API_KEY and STAFFLINE_FROM_EMAIL in Supabase Edge Function secrets. Use a verified Brevo sender email. This sends only a generic update and center sign-in link per recipient. If BREVO_API_KEY is absent, RESEND_API_KEY with a verified Resend domain enables detailed summaries instead. Never put credentials in the repository or client environment. Update the schedule link in handlers.ts when changing production domains.
 
 Publishing or approving a reassignment sends one private summary per affected profile with alerts enabled. Delivery is attempted after the schedule saves. A warning means staff may need manual follow-up. Failed or unconfigured deliveries are not queued for replay. Run npm test for mocked delivery and role checks.
+
+## Staffline Plus pilot
+
+CDs and ACDs can open Staffline Plus. Try sample center runs a local simulation with fictional data. To test the pilot, open Monday in Pulse, adjust the time slider, change the student count and simulate an absence under What if. Compare Forecast before and after adding a proposed draft in Build week. Exit demo to discard the sample. Real student records are outside this release.
+
+For your own center, add weekly staffing targets and skills in Setup. Each interval counts people scheduled for the full half hour. Enter staff availability before generating or simulating coverage. Only CDs can view and edit real hourly rates. Reports use scheduled time and current base rates only. Exported CSVs may contain pay information.
+
+Generation is a gap-filling heuristic. It favors contiguous additions, subject coverage and preferred hours. It can leave gaps and create short shifts. Inspect drafts for conflicts before publishing. Cross-center checks compare changed shifts against published hours using matching active staff email addresses at pickup, approval and publication. These are pre-save checks and cannot guarantee exclusion during concurrent changes in different centers.

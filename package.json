@@ -7,7 +7,7 @@
   "build": "next build",
   "start": "next start",
   "check": "tsc --noEmit",
-  "test": "tsc --jsx react-jsx app/session.tsx app/Calendar.tsx supabase/functions/staffline/handlers.ts --module commonjs --target es2022 --skipLibCheck --strict --outDir out && node tests/access.cjs && node tests/calendar.cjs && node tests/auth.cjs"
+  "test": "tsc --jsx react-jsx app/PlusPanel.tsx app/session.tsx app/Calendar.tsx supabase/functions/staffline/handlers.ts --module commonjs --target es2022 --skipLibCheck --strict --outDir out && node tests/access.cjs && node tests/calendar.cjs && node tests/auth.cjs && node tests/plus.cjs"
  },
  "engines": {
   "node": ">=22.13.0"

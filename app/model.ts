@@ -1,12 +1,13 @@
+import type {Plan} from "./plus"
 export type Role = "CD" | "ACD" | "Instructor" | "Lead" | "Coverage";
 export type Slot = { start: string; end: string };
 export type Person = {id:string; name:string; email:string; role:Role; color:string; active:boolean; sample?:boolean; availability: Record<string,Slot|null>; overrides:Record<string,Slot|null>};
 export type Shift = {id:string; person:string; date:string; start:string; end:string; note:string};
 export type RequestItem = {id:string; type:"pickup"|"swap"|"timeoff"; requester:string; shift?:string; otherShift?:string; from?:string; to?:string; start?:string; end?:string; note:string; status:"pending"|"approved"|"denied"|"cancelled"; created:string};
-export type Offer = {shift:string; by:string; created:string; pending?:boolean};
+export type Offer = {fit?:{score:number;label:string};shift:string; by:string; created:string; pending?:boolean};
 export type Notification = {id:string; person:string|"all"; text:string; at:string};
-export type State = {demo:boolean; center:string; staff:Person[]; drafts:Shift[]; published:Shift[]; publishedWeeks:string[]; offers:Offer[]; requests:RequestItem[]; notifications:Notification[]};
-export type Snapshot = {profile?:{full_name:string;phone:string;alerts:boolean;preferred_name?:string;calendar_view?:"Auto"|"Day"|"Week"|"Month"|"Roster"}|null;emailReady?:boolean;centerId?:number;centers?:{id:number;center:string}[];canCreate?:boolean;data:State; actor:Person; owner:Person; revision:number; preview:boolean};
+export type State = {plan?:Plan;demo:boolean; center:string; staff:Person[]; drafts:Shift[]; published:Shift[]; publishedWeeks:string[]; offers:Offer[]; requests:RequestItem[]; notifications:Notification[]};
+export type Snapshot = {preferredHours?:number|null;profile?:{full_name:string;phone:string;alerts:boolean;preferred_name?:string;calendar_view?:"Auto"|"Day"|"Week"|"Month"|"Roster"}|null;emailReady?:boolean;centerId?:number;centers?:{id:number;center:string}[];canCreate?:boolean;data:State; actor:Person; owner:Person; revision:number; preview:boolean};
 export const colors = ["violet","blue","green","orange","rose","slate"];
 export const days = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 export const uid = () => crypto.randomUUID();
