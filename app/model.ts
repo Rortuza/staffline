@@ -6,7 +6,7 @@ export type Shift = {id:string; person:string; date:string; start:string; end:st
 export type RequestItem = {id:string; type:"pickup"|"swap"|"timeoff"; requester:string; shift?:string; otherShift?:string; from?:string; to?:string; start?:string; end?:string; note:string; status:"pending"|"approved"|"denied"|"cancelled"; created:string};
 export type Offer = {fit?:{score:number;label:string};shift:string; by:string; created:string; pending?:boolean};
 export type Notification = {id:string; person:string|"all"; text:string; at:string};
-export type State = {plan?:Plan;demo:boolean; center:string; staff:Person[]; drafts:Shift[]; published:Shift[]; publishedWeeks:string[]; offers:Offer[]; requests:RequestItem[]; notifications:Notification[]};
+export type State = {calendar?:CalendarFeed;plan?:Plan;demo:boolean; center:string; staff:Person[]; drafts:Shift[]; published:Shift[]; publishedWeeks:string[]; offers:Offer[]; requests:RequestItem[]; notifications:Notification[]};
 export type Snapshot = {preferredHours?:number|null;profile?:{full_name:string;phone:string;alerts:boolean;preferred_name?:string;calendar_view?:"Auto"|"Day"|"Week"|"Month"|"Roster"}|null;emailReady?:boolean;centerId?:number;centers?:{id:number;center:string}[];canCreate?:boolean;data:State; actor:Person; owner:Person; revision:number; preview:boolean};
 export const colors = ["violet","blue","green","orange","rose","slate"];
 export const days = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -31,3 +31,15 @@ export function seed(name:string,email:string):State{
  const sampleOffer=shifts.find(x=>x.person===people[1].id)!;
  return{demo:true,center:"Acton-Concord",staff,drafts:structuredClone(shifts),published:shifts,publishedWeeks:[w],offers:[{shift:sampleOffer.id,by:sampleOffer.person,created:new Date().toISOString()}],requests:[{id:uid(),type:"timeoff",requester:people[3].id,from:addDays(w,4),to:addDays(w,4),note:"Personal appointment",status:"pending",created:new Date().toISOString()}],notifications:[{id:uid(),person:"all",text:"Sample weekly schedule published.",at:new Date().toISOString()}]};
 }
+
+export type Appointment=Slot&{id:string;date:string;label:string;teacher:string;person?:string}
+export type CalendarFeed={events:Appointment[];version:string;start_date:string|null;synced_at:string|null;ratio:number|null;skipped:number}
+export function covers(s:State,p:Person,event:Appointment){
+ return p.active&&!p.sample&&s.published.some(x=>x.person===p.id&&x.date===event.date&&x.start<=event.start&&x.end>=event.end)
+}
+export function matchTeacher(s:State,event:Appointment){
+ const key=event.teacher.trim().toLowerCase()
+ const candidates=s.staff.filter(p=>p.active&&!p.sample&&(p.name.trim().toLowerCase()===key||p.name.trim().toLowerCase().split(/\s+/)[0]===key))
+ return candidates.length===1&&covers(s,candidates[0],event)?candidates[0].id:''
+}
+export const staleCalendar=(calendar:CalendarFeed)=>!calendar.synced_at||Date.now()-Date.parse(calendar.synced_at)>3600000

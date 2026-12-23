@@ -1,3 +1,4 @@
+import {receive,configure,calendarFor,visibleCalendar} from "./calendar"
 import {fit,validatePlan,generate} from "../../../app/plus"
 import {load,newCenter} from "./access";
 import { range,seed,uid,colors,emptyPerson,weekOf,inWeek,addDays,conflicts,today, type State,type Person,type Shift,type RequestItem,type Slot,type Snapshot,type Role } from "../../../app/model";
@@ -33,12 +34,28 @@ function snapshot(data:State,owner:Person,actor:Person,revision:number):Snapshot
  }
  return{data:view,preferredHours:data.plan?.team.find(m=>m.id===actor.id)?.target??null,actor,owner,revision,preview:actor.id!==owner.id};
 }
-export async function GET(req:Request){const l=await load(req);if("error" in l)return l.error;try{const actor=actorFor(l.data!,l.owner!,new URL(req.url).searchParams.get("as"));return json({...snapshot(l.data!,l.owner!,actor,l.row!.revision),...l.scope});}catch(e){return json({error:(e as Error).message},400);}}
+async function attachCalendar(l:Extract<Awaited<ReturnType<typeof load>>,{data:State}>,who:Person){
+ if(l.owner.id!==who.id)return
+ const feed=await calendarFor(l.db,l.scope.centerId)
+ if(feed)l.data.calendar=visibleCalendar(feed,l.data,who)
+ else delete l.data.calendar
+}
+export async function GET(req:Request){const l=await load(req);if("error" in l)return l.error;try{const actor=actorFor(l.data!,l.owner!,new URL(req.url).searchParams.get("as"));await attachCalendar(l,actor);return json({...snapshot(l.data!,l.owner!,actor,l.row!.revision),...l.scope});}catch(e){return json({error:(e as Error).message},400);}}
 export async function POST(req:Request){
  if(!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"Expected JSON."},415);
+ if(new URL(req.url).searchParams.get("calendar")==="sync")return receive(req)
  const l=await load(req);if("error" in l)return l.error;const {data:s,owner,db,row}=l;
  try{
  const body=await req.json() as any,a=body.action,p=body.payload||{},who=actorFor(s,owner,body.as);const isAdmin=admin(who);
+ if(["calendarPair","calendarDisconnect","calendarRatio","calendarPublish"].includes(a)){
+  check(isAdmin&&who.id===owner.id,"Management permission required.")
+  check(a==="calendarPublish"||a==="calendarRatio"||owner.role==="CD","Only a CD can connect or disconnect a calendar.")
+  check(body.revision===row.revision,"The schedule changed. Refresh and review again.")
+  const pairToken=await configure(db,l.scope.centerId,a,p,s)
+  await attachCalendar(l,who)
+  return json({...snapshot(s,owner,who,row.revision),...l.scope,pairToken})
+ }
+ await attachCalendar(l,who)
  if(a==="saveProfile"){
    check(who.id===owner.id,"Exit preview to edit your profile.")
    const full_name=clean(p.full_name,101).replace(/\s+/g," "),phone=clean(p.phone,31)
@@ -128,12 +145,12 @@ export async function POST(req:Request){
     }
    }))
  }
- const res=await db.from("staffline_workspace").update({data:s,revision:row.revision+1}).eq("id",l.scope.centerId).eq("revision",row.revision).select("revision");
+ const res=await db.from("staffline_workspace").update({data:{...s,calendar:undefined},revision:row.revision+1}).eq("id",l.scope.centerId).eq("revision",row.revision).select("revision");
  if(res.error?.code==="23505")return json({error:"That center name is already in use."},400);
  if(res.error)return json({error:"Unable to save the schedule."},503);
  if(res.data.length!==1)return json({error:"Someone else updated the schedule. Refresh and try again."},409);
  const mailWarning=(a==="publish"||a==="decide")?await notifyChanges(db,l.mail,s,before,l.scope.centerId,row.revision+1).catch(()=>"Email delivery could not be confirmed. Please contact affected staff."):undefined
- const actual=s.staff.find(x=>x.id===who.id)||s.staff.find(x=>x.id===owner.id)!;return json({...snapshot(s,s.staff.find(x=>x.id===owner.id)!,actual,row.revision+1),...l.scope,mailWarning,centers:l.scope.centers.map(c=>c.id===l.scope.centerId?{...c,center:s.center}:c)});
+ const actual=s.staff.find(x=>x.id===who.id)||s.staff.find(x=>x.id===owner.id)!;if(s.calendar){delete s.calendar;try{await attachCalendar(l,actual)}catch{}}return json({...snapshot(s,s.staff.find(x=>x.id===owner.id)!,actual,row.revision+1),...l.scope,mailWarning,centers:l.scope.centers.map(c=>c.id===l.scope.centerId?{...c,center:s.center}:c)});
  }catch(e){return json({error:(e as Error).message},400);}
 }
 

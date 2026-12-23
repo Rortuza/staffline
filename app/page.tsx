@@ -2,6 +2,7 @@
 import {Calendar,labels} from "./Calendar"
 import {calendarDates,navigate,type Mode} from "./planner"
 import "./calendar.css"
+import {Assignments} from "./Assignments"
 import {StafflinePlus} from "./PlusPanel"
 import {Activity} from "lucide-react"
 import "./plus.css"
@@ -10,7 +11,7 @@ import { useState,useEffect,useMemo,type FormEvent,type ReactNode } from "react"
 import { Sun,Moon,CalendarDays,Users,ClipboardList,Settings,ChevronLeft,ChevronRight,Plus,Copy,Check,Clock,ArrowLeftRight,Bell,Menu,X,Search,Filter,ChevronDown,CalendarClock,Globe,AlertCircle,Trash2,Edit3,LogOut,CheckCircle2,Inbox,UserRound,CalendarOff,MoreHorizontal,RefreshCw } from "lucide-react";
 import {type Snapshot,type Person,type Shift,type RequestItem,type Slot,type Role,days,weekOf,addDays,fmtDate,inWeek,hours,range,time,today,conflicts,slotFor} from "./model";
 
-type Tab="plus"|"schedule"|"staff"|"requests"|"open"|"availability"|"settings";
+type Tab="assignments"|"plus"|"schedule"|"staff"|"requests"|"open"|"availability"|"settings";
 type Modal={kind:"shift"|"person"|"timeoff"|"swap"|"confirm"|"notice"; data?:any; title?:string};
 const roleLabel=(r:Role)=>r==="Lead"?"Lead Instructor":r==="Coverage"?"Pickup only":r==="CD"?"Center Director":r==="ACD"?"Assistant Center Director":"Instructor";
 const initials=(s:string)=>s.split(/\s+/).slice(0,2).map(v=>v[0]).join("").toUpperCase();
@@ -92,7 +93,7 @@ function App(){
  const pendingCount=pendingRequests.length;
  const visible=staff.filter(p=>p.role!=="Coverage"||weekly.some(x=>x.person===p.id)).filter(p=>(view!=="mine"||p.id===actor.id)&&(staffFilter==="all"||p.role===staffFilter||staffFilter==="Open"&&weekly.some(s=>s.person===p.id&&data.offers.some(o=>o.shift===s.id)))&&p.name.toLowerCase().includes(query.toLowerCase()));
  const dates=days.map((_,i)=>addDays(week,i));
- const guest=actor.role==="Coverage";const nav=guest?[{id:"schedule",label:"Shift coverage",icon:ArrowLeftRight,count:activeOffers.length}]:[{id:"schedule",label:"Schedule",icon:CalendarDays},{id:"open",label:"Open shifts",icon:ArrowLeftRight,count:activeOffers.length},{id:"requests",label:manager?"Requests":"My requests",icon:ClipboardList,count:pendingCount},{id:"availability",label:"Availability",icon:CalendarClock},...(manager?[{id:"plus",label:"Staffline Plus",icon:Activity},{id:"staff",label:"Staff",icon:Users},{id:"settings",label:"Settings",icon:Settings}]:[])];
+ const guest=actor.role==="Coverage";const nav=guest?[{id:"schedule",label:"Shift coverage",icon:ArrowLeftRight,count:activeOffers.length},{id:"assignments",label:"My students",icon:Users}]:[{id:"schedule",label:"Schedule",icon:CalendarDays},{id:"assignments",label:manager?"Assignments":"My students",icon:CalendarClock},{id:"open",label:"Open shifts",icon:ArrowLeftRight,count:activeOffers.length},{id:"requests",label:manager?"Requests":"My requests",icon:ClipboardList,count:pendingCount},{id:"availability",label:"Availability",icon:CalendarClock},...(manager?[{id:"plus",label:"Staffline Plus",icon:Activity},{id:"staff",label:"Staff",icon:Users},{id:"settings",label:"Settings",icon:Settings}]:[])];
  function go(t:Tab){setTab(t);setMobile(false);setQuery("");setStaffFilter("all");}
  async function switchRole(id:string){setAs(id);setShowRole(false);setTab("schedule");setView("team");setQuery("");await refresh(id);}
  function openShift(s?:Shift,person?:string,date?:string){setModal({kind:"shift",data:s||{person:person||actor.id,date:date||focus,start:"15:00",end:"19:00",note:""}});}
@@ -125,7 +126,7 @@ function App(){
   <header className="topbar"><div className="breadcrumb"><button className="icon-button hamburger" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu size={23}/></button><span>{data.center}</span><ChevronRight size={15}/><strong>{nav.find(n=>n.id===tab)?.label}</strong></div><div className="header-actions"><button className="icon-button" aria-label="Refresh" title="Refresh" onClick={()=>refresh()}><RefreshCw size={18}/></button><ThemeSwitch/><div className="notification-anchor"><button className="icon-button notif" aria-label="Notifications" onClick={()=>setShowNotifications(v=>!v)}><Bell size={21}/>{data.notifications.length>0&&<i/>}</button>{showNotifications&&<div className="notification-pop"><div className="pop-head"><strong>Notifications</strong><button className="icon-button" onClick={()=>setShowNotifications(false)}><X size={18}/></button></div>{data.notifications.length?data.notifications.slice(0,8).map(n=><div className="notification" key={n.id}><Bell size={16}/><div>{n.text}<small>{new Date(n.at).toLocaleDateString()}</small></div></div>):<p className="muted">You're all caught up.</p>}</div>}</div><button className="icon-button" title="My profile" aria-label="My profile" disabled={preview} onClick={()=>{setProfileOpen(true);setToast("");setShowNotifications(false)}}><Avatar p={actor} size="small"/></button></div></header>
   <main>
   {data.demo&&<div className="demo-banner"><div><span className="demo-dot"/> <strong>Sample workspace</strong><span> · Explore with fictional shifts and staff.</span></div>{manager&&!preview&&<button onClick={()=>ask("Start with a clean schedule","This clears sample staff, all schedule weeks, offers and requests. Your account and real staff accounts are kept.","clearDemo",{},"Workspace cleared. You're ready to onboard staff.")}>Start fresh</button>}{preview&&<button onClick={()=>switchRole("")}>Exit staff preview</button>}</div>}
-  {guest?<><div className="page-heading"><div><h1>Shift coverage</h1><p>{data.center} · Pickup only. Management approves each request.</p></div></div>
+  {tab==="assignments"?<Assignments snap={snap} busy={busy} refresh={()=>refresh()} mutate={mutate}/>:guest?<><div className="page-heading"><div><h1>Shift coverage</h1><p>{data.center} · Pickup only. Management approves each request.</p></div></div>
  <section className="section-card"><div className="section-title"><h2>Open shifts</h2></div>
  {activeOffers.length===0?<Empty title="No shifts available" body="Check back when the center offers a shift."/>:<div className="item-grid">{activeOffers.map(({o,s})=>{
  const mine=pendingRequests.find(r=>r.shift===s!.id)

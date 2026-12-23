@@ -1,6 +1,6 @@
 import {useState,type ReactNode} from 'react'
 import {Activity,ChevronLeft,ChevronRight,Download,Plus,Trash2} from 'lucide-react'
-import {type State,type Shift,weekOf,addDays,inWeek,range,fmtDate,time,days,uid,hours,today,conflicts} from './model'
+import {type State,type Shift,staleCalendar,weekOf,addDays,inWeek,range,fmtDate,time,days,uid,hours,today,conflicts} from './model'
 import {type Plan,type Rule,info,stamp,coverage,forecast,generate,replacements,matchStudents,sample,subjects,validatePlan,weekHours,fit} from './plus'
 
 type Props={data:State;cd:boolean;busy:boolean;focus:string;mutate:(action:string,payload:unknown,message:string)=>Promise<boolean>;schedule:(date:string)=>void}
@@ -69,7 +69,7 @@ export function StafflinePlus({data,cd,busy,focus,mutate,schedule}:Props){
  function action(key:string,list:Shift[],label:string,replace=false){
   return confirm===key?<div className="plus-buttons"><button className="secondary compact" onClick={()=>setConfirm('')}>Cancel</button><button disabled={busy} className="primary compact" onClick={()=>apply(list,replace)}>Confirm draft change</button></div>:<button className="secondary compact" disabled={busy} onClick={()=>setConfirm(key)}>{label}</button>
  }
- const empty=<p>No staffing targets yet. <button className="plus-link" onClick={()=>go('Setup')}>Set coverage by day and time</button></p>
+ const empty=<p>No staffing targets for this week. <button className="plus-link" onClick={()=>go('Setup')}>Set coverage by day and time</button></p>
  const editor=edit||setupPlan(state)
  const ruleChange=(index:number,patch:Partial<Rule>)=>setEdit({...editor,rules:editor.rules.map((r,i)=>i===index?{...r,...patch}:r)})
  const teamChange=(id:string,patch:Partial<Plan['team'][number]>)=>setEdit({...editor,team:editor.team.map(m=>m.id===id?{...m,...patch}:m)})
@@ -111,6 +111,8 @@ export function StafflinePlus({data,cd,busy,focus,mutate,schedule}:Props){
     <input className="pulse-range" aria-label="Half-hour interval" aria-valuetext={time(slot.start)} type="range" min={0} max={1410} step={30} value={at} onChange={e=>setAt(+e.target.value)}/>
     <div className="plus-line"><small>Midnight</small><small>6 AM</small><small>Noon</small><small>6 PM</small><small>11:30 PM</small></div>
     <div className="plus-metrics"><div>Scheduled<b>{slot.people.length}</b></div><div>Target<b>{slot.rule?.need??'None'}</b></div><div>Short by<b>{slot.rule?slot.gap:'N/A'}</b></div></div>
+    {!!state.calendar?.synced_at&&staleCalendar(state.calendar)&&<p>Google Calendar is out of date. Using manual targets.</p>}
+    {!!state.calendar?.synced_at&&!staleCalendar(state.calendar)&&<p>Google Calendar · {slot.peak} simultaneous bookings at peak{state.calendar.ratio?' · '+state.calendar.ratio+' students per instructor':' · Manual staffing targets'}</p>}
     {slot.missing&&<p className="plus-banner">Missing {slot.missing} coverage</p>}
     <p>Staff scheduled for this entire half hour{slot.rule?.skill?' · '+slot.rule.skill+' required':''}</p>
     <div className="plus-chips">{slot.people.map(p=><span key={p.id}>{p.name} · {p.role}</span>)}{!slot.people.length&&'No one scheduled'}</div>

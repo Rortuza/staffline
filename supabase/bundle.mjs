@@ -6,8 +6,8 @@ const files=[
 Deno.serve((req:Request)=>req.method==="GET"?GET(req):req.method==="POST"?POST(req):new Response(null,{status:405}))`),
  render("model.ts",read("app/model.ts").replace('"./plus"','"./plus.ts"')),
  render("plus.ts",read("app/plus.ts").replace("'./model'","'./model.ts'")),
- ...['access.ts','handlers.ts'].map(name=>render(name,read('supabase/functions/staffline/'+name)
- .replaceAll("../../../app/plus","./plus.ts").replaceAll('../../../app/model','./model.ts').replace('"./access"','"./access.ts"')
+ ...['access.ts','calendar.ts','handlers.ts'].map(name=>render(name,read('supabase/functions/staffline/'+name)
+ .replaceAll("../../../app/plus","./plus.ts").replace('"./calendar"','"./calendar.ts"').replaceAll('../../../app/model','./model.ts').replace('"./access"','"./access.ts"')
  .replace("'@supabase/supabase-js'","'npm:@supabase/supabase-js@2.120.1'")
  .replace('process.env.NEXT_PUBLIC_SUPABASE_URL','Deno.env.get("SUPABASE_URL")')
  .replace('process.env.SUPABASE_SECRET_KEY','Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")')))

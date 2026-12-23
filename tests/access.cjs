@@ -12,6 +12,7 @@ global.fetch=async (url,opts)=>{
   const id=new Headers(opts.headers).get('authorization').split(' ')[1]
   return Response.json({id,email:id+'@example.org',email_confirmed_at:id==='unverified'?null:'2026-01-01'})
  }
+ if(path==='/rest/v1/staffline_calendar')return Response.json([])
  if(path==='/rest/v1/staffline_profiles'){
    if(opts.method==='POST'){
     const {user_id,...info}=JSON.parse(opts.body)

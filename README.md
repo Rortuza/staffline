@@ -48,3 +48,11 @@ CDs and ACDs can open Staffline Plus. Try sample center runs a local simulation 
 For your own center, add weekly staffing targets and skills in Setup. Each interval counts people scheduled for the full half hour. Enter staff availability before generating or simulating coverage. Only CDs can view and edit real hourly rates. Reports use scheduled time and current base rates only. Exported CSVs may contain pay information.
 
 Generation is a gap-filling heuristic. It favors contiguous additions, subject coverage and preferred hours. It can leave gaps and create short shifts. Inspect drafts for conflicts before publishing. Cross-center checks compare changed shifts against published hours using matching active staff email addresses at pickup, approval and publication. These are pre-save checks and cannot guarantee exclusion during concurrent changes in different centers.
+
+## Mathnasium appointment calendar
+
+Apply migration 006 and deploy the Edge Function before the web release. In Assignments, a CD enters the ID of an authorized appointment calendar, prepares the private connection and copies its script into a private Google Apps Script project. Run installStaffline once under the Google account with calendar detail access. It reads the current Eastern week and next three every 15 minutes. Run stopStaffline and disconnect in Staffline to remove the connection. Never share the generated script or put it in source control.
+
+One timed event per session uses the title format Avery Smith - Trevor. The script sends a short student label, instructor name, opaque identifier, date and times. All-day events are ignored. Nonmatching titles, overnight appointments and sessions ending after 11:30 PM are skipped. A successful sync replaces the four-week data set. An inactive connection retains its last snapshot until disconnected, but student lists are hidden from instructors after one hour without a successful sync.
+
+CDs and ACDs review suggestions against published shifts and publish each day. Instructors only see their own published sessions. Check shared names manually. A time, title or instructor change requires review. A pickup does not transfer the original student list. Optional demand targets in Assignments use peak simultaneous sessions per half hour and preserve higher manual targets.
