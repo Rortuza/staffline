@@ -4,7 +4,7 @@ import {type Snapshot,type Appointment,today,fmtDate,addDays,range,matchTeacher,
 import {request} from './session'
 import {calendarScript} from './calendar-script'
 
-type Props={snap:Snapshot;busy:boolean;refresh:()=>Promise<void>;mutate:(action:string,payload:unknown,message:string)=>Promise<boolean>}
+type Props={target?:{date:string;id:string};snap:Snapshot;busy:boolean;refresh:()=>Promise<void>;mutate:(action:string,payload:unknown,message:string)=>Promise<boolean>}
 
 function Connect({snap,busy,refresh,mutate}:Props){
  const [calendarId,setCalendarId]=useState('')
@@ -59,7 +59,13 @@ function Connect({snap,busy,refresh,mutate}:Props){
 export function Assignments(props:Props){
  const {snap,busy,refresh,mutate}=props
  const {actor,data}=snap,feed=data.calendar,manager=actor.role==='CD'||actor.role==='ACD'
- const [date,setDate]=useState(today)
+ const [date,setDate]=useState(()=>props.target?.date||today())
+ useEffect(()=>{
+  if(!props.target)return
+  const row=document.getElementById('session-'+props.target.id)
+  row?.scrollIntoView({block:'center'})
+  row?.querySelector('select')?.focus({preventScroll:true})
+ },[props.target])
  const [edit,setEdit]=useState<Record<string,string>>({})
  const [review,setReview]=useState(false)
  const [version,setVersion]=useState('')
@@ -106,7 +112,7 @@ export function Assignments(props:Props){
     const scheduled=roster.filter(p=>covers(data,p,e))
     const others=roster.filter(p=>!scheduled.includes(p))
     const status=selected.pending?'Needs a published shift':edit[e.id]!==undefined?'Edited':e.pending?'Ready to publish':e.person?'Published':selected.person?'Suggested':'Unassigned'
-    return <div className="assignment-row" key={e.id}>
+    return <div id={'session-'+e.id} className={'assignment-row'+(props.target?.id===e.id?' selected-session':'')} key={e.id}>
      <div><strong>{e.label}</strong><p><CalendarDays size={14}/> {range(e)}</p></div>
      {manager&&<><small>Calendar · {e.teacher}<br/>{status}</small>
       <label className="assignment-picker">Instructor

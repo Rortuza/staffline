@@ -32,3 +32,33 @@ for(const mode of ['Day','Week','Month']){
  }
 }
 console.log('Calendar render checks passed for managers and instructors')
+
+const {today}=require('../out/app/model.js')
+const current=today()
+const sessions=[
+ {id:'one',label:'Avery S.',date:current,start:'15:00',end:'16:00',teacher:'Alex'},
+ {id:'two',label:'Jamie M.',date:current,start:'15:30',end:'16:30',teacher:'Sam',person:state.staff[1].id,pending:true},
+ {id:'three',label:'Riley K.',date:current,start:'16:00',end:'17:00',teacher:'Sam',person:state.staff[1].id}
+]
+state.calendar={events:sessions,synced_at:new Date().toISOString()}
+const renderSessions=(mode,manager,extra={})=>renderToStaticMarkup(React.createElement(Calendar,{mode,manager,state,date:current,actorId:state.staff[1].id,shifts:[],...extra}))
+for(const mode of ['Day','Week','Month']){
+ const admin=renderSessions(mode,true)
+ assert.match(admin,/Avery S\. · Instructor not assigned/)
+ assert.match(admin,/session-private/)
+ assert.match(admin,/session-assigned/)
+ assert.match(admin,/Jamie M\./)
+ assert.match(admin,/Riley K\./)
+ const instructor=renderSessions(mode,false)
+ assert.doesNotMatch(instructor,/Avery S\.|Jamie M\./)
+ assert.match(instructor,/Riley K\./)
+ assert.doesNotMatch(renderSessions(mode,true,{mine:true}),/Avery S\./)
+}
+const dayHtml=renderSessions('Day',true)
+assert.match(dayHtml,/top:540px;height:88px;left:0%;width:50%/)
+assert.match(dayHtml,/top:585px;height:88px;left:50%;width:50%/)
+assert.match(dayHtml,/top:630px;height:88px;left:0%;width:50%/)
+assert.match(renderSessions('Day',true,{shifts:[{...state.published[0],date:current}]}),/role-CD/)
+state.calendar.synced_at='2020-01-01'
+assert.doesNotMatch(renderSessions('Day',false),/Riley K\./)
+console.log('Student block times, overlap lanes, unassigned appointments and visibility passed')

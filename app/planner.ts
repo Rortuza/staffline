@@ -17,9 +17,9 @@ export function calendarDates(date:string,mode:Mode){
  return dates
 }
 
-// Only shifts sharing an overlap group need to split the column.
-export function layout(shifts:Shift[]){
- const blocks:{shift:Shift;lane:number;count:number}[]=[]
+// Only events sharing an overlap group need to split the column.
+export function layout<T extends {start:string;end:string}>(shifts:T[]){
+ const blocks:{shift:T;lane:number;count:number}[]=[]
  let group=0
  const ends:string[]=[]
  for(const shift of [...shifts].sort((a,b)=>a.start.localeCompare(b.start)||b.end.localeCompare(a.end))){
