@@ -159,3 +159,12 @@ export function Login({error='',signup=false}:{error?:string;signup?:boolean}){
   {initial&&<button type="button" className="auth-link" onClick={signOut}>Sign out and switch accounts</button>}
  </Frame>
 }
+
+export function subscribeCalendar(center:number,notify:()=>void,status:(up:boolean)=>void){
+ auth()
+ const db=client!
+ const channel=db.channel('calendar-'+center+'-'+crypto.randomUUID())
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'staffline_calendar_updates',filter:'center_id=eq.'+center},notify)
+  .subscribe(state=>status(state==='SUBSCRIBED'))
+ return ()=>{void db.removeChannel(channel)}
+}

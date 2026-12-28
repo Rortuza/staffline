@@ -2,6 +2,7 @@
 import {Calendar,labels} from "./Calendar"
 import {calendarDates,navigate,type Mode} from "./planner"
 import "./calendar.css"
+import {CalendarLive} from "./CalendarLive"
 import {Assignments} from "./Assignments"
 import {StafflinePlus} from "./PlusPanel"
 import {Activity} from "lucide-react"
@@ -45,6 +46,18 @@ function App(){
  const week=weekOf(focus)
  const [appointment,setAppointment]=useState<{date:string;id:string}>()
  const [as,setAs]=useState(""),[showRole,setShowRole]=useState(false);
+ async function reloadCalendar(current:()=>boolean){
+  if(!snap?.centerId)return
+  const params=new URLSearchParams({center:String(snap.centerId)})
+  if(as)params.set('as',as)
+  const response=await request('/api/state?'+params,{cache:'no-store',signal:AbortSignal.timeout(20000)})
+  if(!current())return
+  if(response.status===403){location.replace('/');return}
+  if(!response.ok)throw Error('Unable to refresh')
+  const next:Snapshot=await response.json()
+  if(current()&&next.centerId===snap.centerId&&next.actor.id===snap.actor.id)
+   setSnap(prev=>prev===snap?next:prev)
+ }
  async function refresh(person=as){setError("");try{const params=new URLSearchParams(location.search);const selected=snap?.centerId||params.get("center");const url=new URLSearchParams();if(selected)url.set("center",String(selected));if(person)url.set("as",person);const response=await request("/api/state?"+url.toString(),{cache:"no-store"});const data=await response.json() as any;if(!response.ok){if(response.status===403&&selected){location.replace("/");return}throw Error(data.error)}if(!snap)setMode(defaultMode(data.profile?.calendar_view));setSnap(data);}catch(e){setError((e as Error).message);}}
  useEffect(()=>{if(redirectVerification())return;refresh("");const handler=(e:Event)=>setModal({kind:"swap",data:(e as CustomEvent).detail});const detail=(e:Event)=>setModal({kind:"notice",data:(e as CustomEvent).detail});document.addEventListener("staffline-swap",handler);document.addEventListener("staffline-detail",detail);return()=>{document.removeEventListener("staffline-swap",handler);document.removeEventListener("staffline-detail",detail);};},[]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(""),4500);return()=>clearTimeout(t);},[toast]);
@@ -127,7 +140,7 @@ function App(){
   <header className="topbar"><div className="breadcrumb"><button className="icon-button hamburger" onClick={()=>setMobile(true)} aria-label="Open navigation"><Menu size={23}/></button><span>{data.center}</span><ChevronRight size={15}/><strong>{nav.find(n=>n.id===tab)?.label}</strong></div><div className="header-actions"><button className="icon-button" aria-label="Refresh" title="Refresh" onClick={()=>refresh()}><RefreshCw size={18}/></button><ThemeSwitch/><div className="notification-anchor"><button className="icon-button notif" aria-label="Notifications" onClick={()=>setShowNotifications(v=>!v)}><Bell size={21}/>{data.notifications.length>0&&<i/>}</button>{showNotifications&&<div className="notification-pop"><div className="pop-head"><strong>Notifications</strong><button className="icon-button" onClick={()=>setShowNotifications(false)}><X size={18}/></button></div>{data.notifications.length?data.notifications.slice(0,8).map(n=><div className="notification" key={n.id}><Bell size={16}/><div>{n.text}<small>{new Date(n.at).toLocaleDateString()}</small></div></div>):<p className="muted">You're all caught up.</p>}</div>}</div><button className="icon-button" title="My profile" aria-label="My profile" disabled={preview} onClick={()=>{setProfileOpen(true);setToast("");setShowNotifications(false)}}><Avatar p={actor} size="small"/></button></div></header>
   <main>
   {data.demo&&<div className="demo-banner"><div><span className="demo-dot"/> <strong>Sample workspace</strong><span> · Explore with fictional shifts and staff.</span></div>{manager&&!preview&&<button onClick={()=>ask("Start with a clean schedule","This clears sample staff, all schedule weeks, offers and requests. Your account and real staff accounts are kept.","clearDemo",{},"Workspace cleared. You're ready to onboard staff.")}>Start fresh</button>}{preview&&<button onClick={()=>switchRole("")}>Exit staff preview</button>}</div>}
-  {tab==="assignments"?<Assignments target={appointment} snap={snap} busy={busy} refresh={()=>refresh()} mutate={mutate}/>:guest?<><div className="page-heading"><div><h1>Shift coverage</h1><p>{data.center} · Pickup only. Management approves each request.</p></div></div>
+  {tab==="assignments"?<Assignments reload={reloadCalendar} target={appointment} snap={snap} busy={busy} refresh={()=>refresh()} mutate={mutate}/>:guest?<><div className="page-heading"><div><h1>Shift coverage</h1><p>{data.center} · Pickup only. Management approves each request.</p></div></div>
  <section className="section-card"><div className="section-title"><h2>Open shifts</h2></div>
  {activeOffers.length===0?<Empty title="No shifts available" body="Check back when the center offers a shift."/>:<div className="item-grid">{activeOffers.map(({o,s})=>{
  const mine=pendingRequests.find(r=>r.shift===s!.id)
@@ -138,6 +151,7 @@ function App(){
  {tab==="schedule"&&<>
    <div className="planner-top"><div>
     <h1>{title}</h1>
+    <CalendarLive snap={snap} paused={busy||!!modal||profileOpen} reload={reloadCalendar}/>
     <div className="summary-line"><span>{showing.length} shifts</span><span>{hourText(showing.reduce((n,x)=>n+hours(x),0))} scheduled</span><span>{new Set(showing.map(x=>x.person)).size} staff</span>
     <button onClick={()=>go("open")}>{activeOffers.filter(x=>period.includes(x.s!.date)&&(mode!=="Month"||x.s!.date.slice(0,7)===focus.slice(0,7))).length} open shifts</button></div>
    </div><div className="button-row">{manager?<>{mode!=="Month"&&<button className="secondary" disabled={busy} onClick={()=>ask("Copy previous week","Copy last week's assignments into the empty draft for "+dayRange(week)+".","copyWeek",{week},"Previous week copied.")}><Copy size={16}/> Copy week</button>}

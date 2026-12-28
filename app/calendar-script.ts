@@ -5,8 +5,10 @@ const uploadKey = ${JSON.stringify(token)};
 
 function installStaffline() {
   syncStaffline();
-  stopStaffline();
+  const old = ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==="syncStaffline");
   ScriptApp.newTrigger("syncStaffline").timeBased().everyMinutes(15).create();
+  old.forEach(t=>ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("syncStaffline").forUserCalendar(calendarId).onEventUpdated().create();
 }
 
 function stopStaffline() {
@@ -17,7 +19,7 @@ function stopStaffline() {
 
 function syncStaffline() {
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return;
+  lock.waitLock(30000);
   try {
     const calendar = CalendarApp.getCalendarById(calendarId);
     if (!calendar) throw Error("Check the calendar ID and your access to event details.");

@@ -7,17 +7,19 @@ const {today,weekOf,matchTeacher}=require('../out/app/model.js')
 const {sample,coverage,forecast,generate}=require('../out/app/plus.js')
 const date=today(),week=weekOf(date)
 const local=(d,zone,pattern)=>d.toLocaleString(pattern==='HH:mm'?'en-GB':'en-CA',{timeZone:zone,...(pattern==='HH:mm'?{hour:'2-digit',minute:'2-digit'}:{year:'numeric',month:'2-digit',day:'2-digit'})})
-let payload,trigger
+let payload,trigger,watch,updated
 const event=(title,id,allDay=false)=>({getStartTime:()=>new Date(date+'T20:00Z'),getEndTime:()=>new Date(date+'T21:00Z'),getTitle:()=>title,getId:()=>id,isAllDayEvent:()=>allDay})
 const google={
  Utilities:{formatDate:local,DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},computeDigest:(_,s)=>Array.from(createHash('sha256').update(s).digest())},
  CalendarApp:{getCalendarById:id=>({getEvents:()=>[event('Avery Smith - Trevor','first'),event('Alex P. – Maya','second'),event('Holiday','3',true),event('Unrelated meeting','4')]})},
- LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
+ LockService:{getScriptLock:()=>({waitLock:()=>{},releaseLock(){}})},
  UrlFetchApp:{fetch:(url,opts)=>{assert.equal(url,'https://staffline-six.vercel.app/api/state?calendar=sync');payload=JSON.parse(opts.payload);return {getResponseCode:()=>200,getContentText:()=>'{"ok":true}'}}},
- ScriptApp:{getProjectTriggers:()=>[],newTrigger:()=>({timeBased(){return this},everyMinutes(n){trigger=n;return this},create(){}})}
+ ScriptApp:{getProjectTriggers:()=>[],newTrigger:()=>({forUserCalendar(id){watch=id;return this},onEventUpdated(){updated=true;return this},timeBased(){return this},everyMinutes(n){trigger=n;return this},create(){}})}
 }
 runInNewContext(calendarScript('fake@example.org','test')+'\ninstallStaffline()',google)
 assert.equal(trigger,15)
+assert.equal(watch,'fake@example.org')
+assert.equal(updated,true)
 assert.equal(payload.skipped,1)
 assert.equal(payload.events.length,2)
 assert.ok(!JSON.stringify(payload).includes('Smith'))

@@ -2,9 +2,10 @@ import {useEffect,useState} from 'react'
 import {ChevronLeft,ChevronRight,RefreshCw,CalendarDays} from 'lucide-react'
 import {type Snapshot,type Appointment,today,fmtDate,addDays,range,matchTeacher,covers,staleCalendar} from './model'
 import {request} from './session'
+import {CalendarLive} from './CalendarLive'
 import {calendarScript} from './calendar-script'
 
-type Props={target?:{date:string;id:string};snap:Snapshot;busy:boolean;refresh:()=>Promise<void>;mutate:(action:string,payload:unknown,message:string)=>Promise<boolean>}
+type Props={reload:(current:()=>boolean)=>Promise<void>;target?:{date:string;id:string};snap:Snapshot;busy:boolean;refresh:()=>Promise<void>;mutate:(action:string,payload:unknown,message:string)=>Promise<boolean>}
 
 function Connect({snap,busy,refresh,mutate}:Props){
  const [calendarId,setCalendarId]=useState('')
@@ -69,11 +70,6 @@ export function Assignments(props:Props){
  const [edit,setEdit]=useState<Record<string,string>>({})
  const [review,setReview]=useState(false)
  const [version,setVersion]=useState('')
- const [,tick]=useState(0)
- useEffect(()=>{
-  const timer=setInterval(()=>{tick(n=>n+1);if(!busy&&!review&&!Object.keys(edit).length&&!document.hidden)void refresh()},60000)
-  return ()=>clearInterval(timer)
- },[refresh,busy,review,edit])
  const stale=feed&&staleCalendar(feed)
  const appointments=(!manager&&stale?[]:feed?.events||[]).filter(x=>x.date===date).sort((a,b)=>a.start.localeCompare(b.start)||a.label.localeCompare(b.label))
  const value=(a:Appointment)=>edit[a.id]??a.person??matchTeacher(data,a)
@@ -98,7 +94,7 @@ export function Assignments(props:Props){
   <div className="plus-line"><div><h1>{manager?'Student assignments':'My students'}</h1><p>{data.center} · Eastern time</p></div>
    <button className="secondary" disabled={busy} onClick={()=>{if(!Object.keys(edit).length||confirm('Discard changes and refresh?')){setReview(false);setVersion('');setEdit({});void refresh()}}}><RefreshCw size={16}/> Refresh</button></div>
   {manager&&<Connect {...props}/>}
-  {feed?.synced_at&&<small>Last synced {new Date(feed.synced_at).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} ET · Checks every 15 minutes</small>}
+  <CalendarLive snap={snap} paused={busy||review||!!Object.keys(edit).length} reload={props.reload}/>
   {manager&&!!feed?.skipped&&<div className="plus-banner">{feed.skipped} timed events skipped across the four-week window. Check title format and appointment times in Google Calendar.</div>}
   {stale&&feed?.synced_at&&<div className="plus-banner">Calendar sync is over an hour old. Check with the director before using these assignments.</div>}
   <section className="section-card plus-panel">
