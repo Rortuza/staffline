@@ -56,3 +56,4 @@
 .assignment-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));align-items:center;gap:12px;padding:14px 16px;background:var(--soft);border-radius:12px;border-left:4px solid #459880;overflow-wrap:anywhere}
 .assignment-row p{display:flex;align-items:center;gap:6px;margin-top:4px}
 .plus-wrap input[type=date]{max-width:100%;background:var(--surface);border:1px solid var(--edge);color:var(--ink);border-radius:9px;padding:8px}
+.assignment-picker{display:grid;gap:5px;min-width:0;font-size:13px;font-weight:600}.assignment-picker select{width:100%;font-size:15px;min-height:42px}.assignment-picker small{font-weight:400;line-height:1.4}

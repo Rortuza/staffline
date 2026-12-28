@@ -71,15 +71,20 @@ export function Assignments(props:Props){
  const stale=feed&&staleCalendar(feed)
  const appointments=(!manager&&stale?[]:feed?.events||[]).filter(x=>x.date===date).sort((a,b)=>a.start.localeCompare(b.start)||a.label.localeCompare(b.label))
  const value=(a:Appointment)=>edit[a.id]??a.person??matchTeacher(data,a)
- const list=appointments.map(e=>({id:e.id,person:value(e)}))
+ const roster=data.staff.filter(p=>p.active&&!p.sample).sort((a,b)=>a.name.localeCompare(b.name))
+ const list=appointments.map(e=>{
+  const person=value(e),staff=roster.find(p=>p.id===person)
+  return {id:e.id,person,pending:!!person&&(!staff||!covers(data,staff,e))}
+ })
+ const pending=list.filter(x=>x.pending).length
  const assigned=list.filter(x=>x.person).length
- const published=appointments.filter(e=>e.person).length
+ const published=appointments.filter(e=>e.person&&!e.pending).length
  const changeDate=(d:string)=>{
   if(Object.keys(edit).length&&!confirm('Discard changes to this day?'))return
   setDate(d);setEdit({});setReview(false);setVersion('')
  }
  async function publish(){
-  if(await mutate('calendarPublish',{version:version||feed?.version,date,list},'Assignments published for '+fmtDate(date)+'.')){
+  if(await mutate('calendarPublish',{version:version||feed?.version,date,list},'Assignments saved for '+fmtDate(date)+'. '+(pending?pending+' kept private until reviewed again.':''))){
    setReview(false);setEdit({});setVersion('')
   }
  }
@@ -95,16 +100,29 @@ export function Assignments(props:Props){
    <input aria-label="Appointment date" type="date" value={date} onChange={e=>{if(/^\d{4}-\d{2}-\d{2}$/.test(e.target.value))changeDate(e.target.value)}}/><button className="plus-link" onClick={()=>changeDate(today())}>Today</button></div>
    <strong>{fmtDate(date,{weekday:'long',month:'short',day:'numeric'})}</strong></div>
    {stale&&!manager?null:!appointments.length?<p>{manager?'No synced appointments on this day. The sync covers this week and the next three.':'No published student assignments for this day.'}</p>:<>
-   {manager&&<p>{published} of {appointments.length} published. Suggested matches need your review. Only people with a published shift covering the full appointment can be assigned.</p>}
-   {appointments.map(e=><div className="assignment-row" key={e.id}>
-    <div><strong>{e.label}</strong><p><CalendarDays size={14}/> {range(e)}</p></div>
-    {manager&&<><small>Calendar · {e.teacher}<br/>{value(e)?value(e)===e.person?'Published':edit[e.id]!==undefined?'Edited':'Suggested':'Unassigned'}</small>
-    <select aria-label={'Instructor for '+e.label+' at '+e.start} value={value(e)} disabled={busy||review||!!stale||date<today()} onChange={ev=>{setVersion(feed!.version);setEdit({...edit,[e.id]:ev.target.value})}}>
-     <option value="">Keep private</option>{data.staff.filter(p=>covers(data,p,e)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-    </select></>}
-   </div>)}
-   {manager&&date>=today()&&!stale&&(review?<><div className="plus-banner">Publish {assigned} appointments for {fmtDate(date)}? The other {list.length-assigned} will be hidden, including any previously published assignments you cleared.</div>
-    <div className="plus-buttons"><button className="secondary" onClick={()=>setReview(false)}>Back</button><button className="primary" disabled={busy} onClick={publish}>Confirm publication</button></div></>:<button className="primary" disabled={busy||(!assigned&&!published)} onClick={()=>{setVersion(feed!.version);setReview(true)}}>Review day</button>)}
+   {manager&&<p>{published} of {appointments.length} published. Choose a staff member for each student. Assignments without a full published shift stay private until you review the day again.</p>}
+   {appointments.map((e,i)=>{
+    const selected=list[i]
+    const scheduled=roster.filter(p=>covers(data,p,e))
+    const others=roster.filter(p=>!scheduled.includes(p))
+    const status=selected.pending?'Needs a published shift':edit[e.id]!==undefined?'Edited':e.pending?'Ready to publish':e.person?'Published':selected.person?'Suggested':'Unassigned'
+    return <div className="assignment-row" key={e.id}>
+     <div><strong>{e.label}</strong><p><CalendarDays size={14}/> {range(e)}</p></div>
+     {manager&&<><small>Calendar · {e.teacher}<br/>{status}</small>
+      <label className="assignment-picker">Instructor
+       <select aria-label={'Instructor for '+e.label+' at '+e.start} value={selected.person} disabled={busy||review||!!stale||date<today()} onChange={ev=>{setVersion(v=>v||feed!.version);setEdit({...edit,[e.id]:ev.target.value})}}>
+        <option value="">Unassigned</option>
+        {[scheduled,others].map((people,index)=>people.length>0&&<optgroup key={index} label={index?'Needs a published shift':'Scheduled for this time'}>
+         {people.map(p=><option key={p.id} value={p.id}>{p.name} · {p.role}</option>)}
+        </optgroup>)}
+       </select>
+       {selected.pending&&<small>Private until you publish the shift and confirm again.</small>}
+       {!roster.length&&<small>Add staff to this center to assign students.</small>}
+      </label></>}
+    </div>
+   })}
+   {manager&&date>=today()&&!stale&&(review?<><div className="plus-banner">{fmtDate(date)} · {assigned-pending} to publish, {pending} to save privately, {list.length-assigned} unassigned. Private and cleared assignments will be hidden from instructors.</div>
+    <div className="plus-buttons"><button className="secondary" onClick={()=>setReview(false)}>Back</button><button className="primary" disabled={busy} onClick={publish}>{assigned===pending?'Confirm and save':'Confirm and publish'}</button></div></>:<button className="primary" disabled={busy||(!assigned&&!appointments.some(e=>e.person))} onClick={()=>{setVersion(v=>v||feed!.version);setReview(true)}}>Review day</button>)}
    </>}
   </section>
  </div>

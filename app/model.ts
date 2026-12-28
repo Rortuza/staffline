@@ -32,7 +32,7 @@ export function seed(name:string,email:string):State{
  return{demo:true,center:"Acton-Concord",staff,drafts:structuredClone(shifts),published:shifts,publishedWeeks:[w],offers:[{shift:sampleOffer.id,by:sampleOffer.person,created:new Date().toISOString()}],requests:[{id:uid(),type:"timeoff",requester:people[3].id,from:addDays(w,4),to:addDays(w,4),note:"Personal appointment",status:"pending",created:new Date().toISOString()}],notifications:[{id:uid(),person:"all",text:"Sample weekly schedule published.",at:new Date().toISOString()}]};
 }
 
-export type Appointment=Slot&{id:string;date:string;label:string;teacher:string;person?:string}
+export type Appointment=Slot&{id:string;date:string;label:string;teacher:string;person?:string;pending?:boolean}
 export type CalendarFeed={events:Appointment[];version:string;start_date:string|null;synced_at:string|null;ratio:number|null;skipped:number}
 export function covers(s:State,p:Person,event:Appointment){
  return p.active&&!p.sample&&s.published.some(x=>x.person===p.id&&x.date===event.date&&x.start<=event.start&&x.end>=event.end)

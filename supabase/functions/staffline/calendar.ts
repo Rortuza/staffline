@@ -2,7 +2,7 @@ import {createClient,type SupabaseClient} from '@supabase/supabase-js'
 import {addDays,today,weekOf,covers,staleCalendar,type State,type Person,type CalendarFeed,type Appointment} from '../../../app/model'
 const table='staffline_calendar'
 const columns='events,assigned,version,skipped,start_date,synced_at,ratio'
-type Stored=CalendarFeed&{assigned:Record<string,{person:string;email:string}>}
+type Stored=CalendarFeed&{assigned:Record<string,{person:string;email:string;pending?:boolean}>}
 async function digest(token:string){
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token))
  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
@@ -17,9 +17,10 @@ export function visibleCalendar(feed:Stored,s:State,actor:Person):CalendarFeed{
  const events:Appointment[]=[]
  for(const e of feed.events){
   const assigned=feed.assigned[e.id]
-  const person=assigned&&s.staff.find(p=>p.id===assigned.person&&p.email===assigned.email&&covers(s,p,e))
-  if(manager)events.push({...e,person:assigned?(person?.id||''):undefined})
-  else if(person?.id===actor.id&&!staleCalendar(feed)&&e.date>=today())events.push({...e,teacher:'',person:actor.id})
+  const person=assigned&&s.staff.find(p=>p.id===assigned.person&&p.email===assigned.email&&p.active&&!p.sample)
+  const pending=!!person&&(!!assigned.pending||!covers(s,person,e))
+  if(manager)events.push({...e,person:assigned?(person?.id||''):undefined,pending})
+  else if(!pending&&person?.id===actor.id&&!staleCalendar(feed)&&e.date>=today())events.push({...e,teacher:'',person:actor.id})
  }
  return {events,version:manager?feed.version:'',skipped:manager?feed.skipped:0,start_date:feed.start_date,synced_at:feed.synced_at,ratio:manager?feed.ratio:null}
 }
@@ -52,8 +53,10 @@ export async function configure(db:SupabaseClient,id:number,action:string,p:any,
    if(!entry)throw Error('Review each appointment.')
    delete assigned[e.id]
    if(entry.person===''){assigned[e.id]={person:'',email:''};continue}
-   const person=state.staff.find(x=>x.id===entry.person&&covers(state,x,e))
-   if(!person)throw Error('Each instructor needs a published shift covering the entire appointment.')
+   const person=state.staff.find(x=>x.id===entry.person&&x.active&&!x.sample)
+   if(!person)throw Error('Choose an active member of this center.')
+   if(entry.pending===true){assigned[e.id]={person:person.id,email:person.email,pending:true};continue}
+   if(!covers(state,person,e))throw Error('Each instructor needs a published shift covering the entire appointment.')
    assigned[e.id]={person:person.id,email:person.email}
   }
   update.assigned=assigned

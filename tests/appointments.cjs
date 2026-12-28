@@ -58,5 +58,28 @@ assert.equal(generate({...state,drafts:[],plan:undefined},week).length,2)
  const list=[{id:one.id,person:cd.id},{id:two.id,person:b.id}]
  await assert.rejects(configure(db,1,'calendarPublish',{date,version:'version',list},state),/published shift/)
  await assert.rejects(configure(db,1,'calendarPublish',{date,version:'old',list},state),/changed/)
+ const {Assignments}=require('../out/app/Assignments.js')
+ const render=require('react-dom/server').renderToStaticMarkup
+ const react=require('react')
+ const working={...state,published:state.published.filter(x=>x.person!==a.id),staff:[cd,a,b,{...a,id:'hidden',active:false,name:'Inactive Test'},{...a,id:'fake',sample:true,name:'Sample Test'}]}
+ const ui=render(react.createElement(Assignments,{snap:{actor:cd,owner:cd,data:{...working,calendar:visibleCalendar(feed,working,cd)}}}))
+ assert.match(ui,/Scheduled for this time.*Maya.*Needs a published shift.*Trevor Q/)
+ assert.doesNotMatch(ui,/Inactive Test|Sample Test/)
+ let saved
+ const fake={from:()=>({...db.from(),update:patch=>{saved=patch;const chain={eq:()=>chain,select:async()=>({data:[{}]})};return chain}})}
+ const save=async(person,pending)=>configure(fake,1,'calendarPublish',{date,version:'version',list:[{id:one.id,person,pending},list[1]]},working)
+ for(const id of ['hidden','fake','outside'])await assert.rejects(save(id,true),/active member/)
+ await save(a.id,true)
+ const pendingFeed={...feed,...saved}
+ assert.equal(visibleCalendar(pendingFeed,working,cd).events[0].person,a.id)
+ assert.equal(visibleCalendar(pendingFeed,state,cd).events[0].pending,true)
+ assert.equal(visibleCalendar(pendingFeed,state,a).events.length,0)
+ assert.equal(visibleCalendar(pendingFeed,state,b).events.length,1)
+ working.published=state.published
+ await save(a.id,false)
+ assert.equal(visibleCalendar({...feed,...saved},state,a).events.length,1)
+ await save('',false)
+ assert.equal(visibleCalendar({...feed,...saved},state,cd).events[0].person,'')
+ console.log('Roster picker, private assignments, shift checks and clearing passed')
  console.log('Calendar script, minimization, matching, publication, isolation, cancellation and demand checks passed')
 })()
