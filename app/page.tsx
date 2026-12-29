@@ -122,7 +122,7 @@ function App(){
  const total=rosterWeek.reduce((sum,s)=>sum+hours(s),0);
  return <div className="app-shell">
  <aside className={"sidebar "+(mobile?"mobile-open":"")}>
-  <div className="brand"><div className="brand-mark"><CalendarDays size={21} strokeWidth={2.4}/></div><div>staffline<span>.</span></div></div>
+  <button type="button" className="brand" aria-label="Staffline schedule" onClick={()=>go("schedule")}><span className="brand-mark"><CalendarDays size={21} strokeWidth={2.4}/></span><span>staffline<span>.</span></span></button>
   <div className="workspace centerbox">
   <label htmlFor="center-picker">Current center</label>
   <div className="center-select"><select id="center-picker" disabled={busy||!snap.centers?.length} value={snap.centerId||1} onChange={e=>location.assign("/?center="+Number(e.target.value))}>
